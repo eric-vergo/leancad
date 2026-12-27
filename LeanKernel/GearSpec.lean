@@ -645,6 +645,9 @@ def checked (k : Known := g.known) (sizes : Thunk (Option Round) := .mk fun _ =>
   let most := 2 * quarterTurn - 4 * (Across.of g.pressure 0).tan.mid - 2 / 5
   if most < g.play then
     refuse .invalid s!"a backlash of {g.backlash}: above about {Iv.decimalOf (g.scaled (ofRat most)).lo 3} the teeth would be pointed" [.number g.backlash]
+  -- Then two gears with this backlash turn by less than half a pitch to each side. This asks for certainty, where the limit above takes a rounded number.
+  if (Iv.piTo Iv.bits).lo * (Iv.ofSurd g.module).lo ≤ (Iv.ofSurd g.backlash).hi then
+    refuse .undecided s!"it is not told that a backlash of {g.backlash} is below the pitch of the teeth" [.number g.backlash]
   match g.kind with
   | .external => external g k sizes
   | .ring outer => inside g outer k sizes
@@ -926,7 +929,8 @@ where
     if (t.base * t.base + line * line - t.tip * t.tip).signOf == some 1 then
       refuse .invalid (s!"the tips of the ring reach below the flanks of a gear of {g.teeth} teeth: make the ring for a mate of {g.teeth} teeth " ++
         s!"with the profile shift {shown g.shift} and the same backlash") [.number (.ofRat g.teeth), .number (.ofRat g.shift)]
-    if (far + s.tip - t.root).signOf == some 1 then
+    -- The next two are refused unless it is certain that there is room. Neither has equal sides for gears that are made for each other.
+    unless (far + s.tip).hi < t.root.lo do
       refuse .invalid s!"the tips of the gear of {g.teeth} teeth reach into the roots of the ring; give both the same profile shift"
         [.number (.ofRat g.shift), .number (.ofRat h.shift)]
     -- Where the circles of the tips cross, the tip of the gear has to have left the space before the ring's tip gets there.
@@ -934,7 +938,7 @@ where
     let working := involuteAngle w.tan
     let one := (quot (t.tip * t.tip - s.tip * s.tip - far * far) (ofRat 2 * far * s.tip)).arccos + involuteAngle (tan s.tip s.base) - working
     let two := (quot (far * far + t.tip * t.tip - s.tip * s.tip) (ofRat 2 * far * t.tip)).arccos + involuteAngle (tan t.tip t.base) - working
-    if (one * ofRat (g.teeth / h.teeth) - two).signOf == some (-1) then
+    unless two.hi < (one * ofRat (g.teeth / h.teeth)).lo do
       refuse .invalid (s!"a gear of {g.teeth} teeth in a ring of {h.teeth}: their tips would run into each other beside the place of contact; " ++
         "take a ring with more teeth or a gear with fewer") [.number (.ofRat g.teeth), .number (.ofRat h.teeth)]
     let e ← evenly g h (some w) (g.flank k sizes.get) (.mk fun _ => h.flank k' sizes'.get)

@@ -124,7 +124,11 @@ def refusals : List (String × Spec × String) :=
 def misfits : List (String × Spec × Spec × String) :=
   let spur := fun (z : Nat) => toothedSpec 2 z 10
   let turned := fun (hand : Approx.Hand) (angle : Rat) => toothedSpec 2 20 10 (helix := angle) (hand := hand)
-  [("two modules", spur 20, toothedSpec 1 20 10, "one module"), ("two pressure angles", spur 20, toothedSpec 2 20 10 (pressure := 25), "pressure"),
+  -- The tips of these two overlap by less than the enclosures of the sizes are wide.
+  let edge : Rat := 0.4067057108483663867284889456
+  [("a ring too near by less than the enclosures tell", toothedSpec 2 30 10 (shift := some edge),
+      ringSpec 2 37 30 10 100 (shift := some edge) (pinionShift := some edge), "run into each other"),
+    ("two modules", spur 20, toothedSpec 1 20 10, "one module"), ("two pressure angles", spur 20, toothedSpec 2 20 10 (pressure := 25), "pressure"),
     ("one hand", turned .right 20, turned .right 20, "left-handed"), ("two angles", turned .right 20, turned .left 25, "same angle"),
     ("tips not cut", toothedSpec 2 8 10, spur 20, "make it for a mate of 8 teeth with the profile shift 0.533"), ("two of 6 teeth", toothedSpec 2 6 10 (mate := some { teeth := 6, shift := 0.65 }),
       toothedSpec 2 6 10 (mate := some { teeth := 6, shift := 0.65 }), "on average"),
@@ -302,6 +306,16 @@ def run (say : String → IO Unit) : IO Nat := do
     match g.meets h with
     | .ok _ => failed := failed + 1; say s!"FAILED {what}: not refused"
     | .error e => unless (e.why.splitOn word).length > 1 do failed := failed + 1; say s!"FAILED {what}: {e.why}"
+  -- A backlash of just as much as is told to be the limit is taken for every type, whatever the module, and a little more is refused.
+  let most : Rat := 2 * quarterTurn - 4 * (Across.of 20 0).tan.mid - 2 / 5
+  for (what, m) in [("2", (2 : Surd)), ("√2", (Surd.sqrtRat? 2).getD 0), ("√3 / 7", (Surd.sqrtRat? 3).getD 0 / 7)] do
+    for g in [toothedSpec m 20 m, toothedSpec m 20 m (helix := 45), ringSpec m 60 20 m (m * 80), rackSpec m 20 m m, bevelSpec m 20 30 m,
+        wormSpec m 2 (m * 10) (m * 20), wormWheelSpec m 30 2 (m * 10) m] do
+      let limited := fun (x : Rat) => match ({ g with backlash := m * Surd.ofRat x } : Spec).checked with
+        | .ok _ => false
+        | .error e => (e.why.splitOn "above about").length > 1 || (e.why.splitOn "is not told").length > 1
+      if limited most then failed := failed + 1; say s!"FAILED {g.told} of the module {what}: the largest backlash is refused"
+      unless limited (most + 1 / 1000) do failed := failed + 1; say s!"FAILED {g.told} of the module {what}: more than the largest backlash is not refused"
   -- The shift that few teeth are given, and the least number that needs none.
   for (z, s) in ([(6, 0.650), (8, 0.533), (11, 0.357), (12, 0), (20, 0)] : List (Nat × Rat)) do
     unless shiftFor z = s do failed := failed + 1; say s!"FAILED {z} teeth: the shift {shiftFor z}, not {s}"
