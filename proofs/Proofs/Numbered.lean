@@ -7,12 +7,13 @@ import Proofs.Same
 # A recipe over its numbered surfaces
 
 The kernel numbers the distinct surfaces of a recipe (`Solid.number`) and reads the recipe as a rule over them. In this
-file we prove, for recipes whose surfaces are planes, that the rule says of each point off the surfaces whether it is in
-the solid. We also prove that `Solid.agrees` is right: where it shows a solid to be a union of intersections of
+file we prove, for recipes whose surfaces the kernel compares rightly (`Surf.Compared`), as it does planes, that the rule says of each
+point off the surfaces whether it is in the solid. We also prove that `Solid.agrees` is right: where it shows a solid to be a union of intersections of
 half-spaces on some region, the solid is that there.
 
 ## Main statements
 
+* `LeanKernel.Solid.number_compared`: the rule of a recipe tells its points.
 * `LeanKernel.Solid.number_spec`: the rule of a flat recipe tells its points.
 * `LeanKernel.Solid.agrees_spec`: what `agrees` shows holds at every point off the surfaces.
 
@@ -50,34 +51,42 @@ theorem IsPlane.short {n : P3} {d : Surd} (hn : n.Fit) (hd : d.Fit) (h : n.isZer
     simp only [V3.dot, V3.smul]; ring
   rw [e, sign_mul, sign_pos pos, one_mul]
 
-theorem Table.put_spec {s : Surf} (hs : ∃ n d, s = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false) {at_ : Option Place} :
-    ∀ {t t' : Table} {i : ℕ} {flip : Bool}, (∀ x ∈ t, x.1.IsPlane) → t.put s at_ = (t', i, flip) →
-      (∀ x ∈ t', x.1.IsPlane) ∧ t.map (·.1) <+: t'.map (·.1) ∧
+/-- The kernel compares surfaces of the kind `P` with those of the kind `Q` rightly: the short form of one of kind `P` is of kind `Q` and
+has the same sides, and where `Surf.same` takes a surface of kind `Q` for one of kind `P`, their sides are the same or opposite. -/
+structure Surf.Compared (P Q : Surf → Prop) : Prop where
+  short : ∀ {f : Surf}, P f → Q f.short ∧ ∀ v, f.short.sideAt v = f.sideAt v
+  same : ∀ {f g : Surf} {b : Bool}, Q f → P g → f.same g = some b → ∀ v, g.sideAt v = (if b then -1 else 1) * f.sideAt v
+
+theorem compared_planes : Surf.Compared (fun f => ∃ n d, f = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false) Surf.IsPlane where
+  short := by rintro _ ⟨n, d, rfl, hn, hd, h0⟩; exact IsPlane.short hn hd h0
+  same := by rintro _ _ b ⟨m, e, rfl, hm, he⟩ ⟨n, d, rfl, hn, hd, -⟩ h v; exact same_plane hm hn he hd h v
+
+theorem Table.put_spec {P Q : Surf → Prop} (k : Surf.Compared P Q) {s : Surf} (hs : P s) {at_ : Option Place} :
+    ∀ {t t' : Table} {i : ℕ} {flip : Bool}, (∀ x ∈ t, Q x.1) → t.put s at_ = (t', i, flip) →
+      (∀ x ∈ t', Q x.1) ∧ t.map (·.1) <+: t'.map (·.1) ∧
       (∀ f ∈ t'.map (·.1), f ∈ t.map (·.1) ∨ ∀ v, f.sideAt v = 0 → s.sideAt v = 0) ∧
       ∃ f, (t'.map (·.1))[i]? = some f ∧ ∀ v, f.sideAt v = (if flip then -1 else 1) * s.sideAt v := by
-  obtain ⟨n, d, rfl, hn, hd, h0⟩ := hs
   intro t
   induction t with
   | nil =>
     intro t' i flip _ h
     simp only [Table.put, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl, rfl⟩ := h
-    obtain ⟨a, b⟩ := IsPlane.short hn hd h0
+    obtain ⟨a, b⟩ := k.short hs
     exact ⟨by simpa using a, by simp, by simp [b], _, rfl, by simp [b]⟩
   | cons x t ih =>
     obtain ⟨f, l⟩ := x
     intro t' i flip ht h
     simp only [Table.put] at h
-    obtain ⟨m, e, rfl, hm, he⟩ := ht _ List.mem_cons_self
     split at h
     · next b hb =>
       cases h
-      have side := fun v => same_plane hm hn he hd hb v
+      have side := fun v => k.same (ht _ List.mem_cons_self) hs hb v
       refine ⟨by simpa using ht, by simp, fun f hf => .inl (by simpa using hf), _, rfl, fun v => ?_⟩
       rw [side]
       cases flip <;> simp
     · next hb =>
-      rcases hp : Table.put (.plane n d) at_ t with ⟨r, j, k⟩
+      rcases hp : Table.put s at_ t with ⟨r, j, _⟩
       rw [hp] at h
       cases h
       obtain ⟨a, b, c, f, hf, side⟩ := ih (fun x hx => ht x (List.mem_cons_of_mem _ hx)) hp
@@ -99,9 +108,9 @@ namespace Solid
 def Planar (s : Solid) : Prop := ∀ f ∈ s.surfsOf, ∃ n d, f = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false
 
 /-- What `s.number limit tab` gives is right: `T` goes on from the table `tab`, and the rule `r` tells the points of
-`s` off its surfaces. -/
-structure Numbers (s : Solid) (tab T : Table) (r : Rule) : Prop where
-  plane : ∀ x ∈ T, x.1.IsPlane
+`s` off its surfaces. The surfaces in the table are of the kind `Q`, which is planes where nothing else is said. -/
+structure Numbers (s : Solid) (tab T : Table) (r : Rule) (Q : Surf → Prop := Surf.IsPlane) : Prop where
+  plane : ∀ x ∈ T, Q x.1
   more : tab.map (·.1) <+: T.map (·.1)
   own : ∀ f ∈ T.map (·.1), f ∈ tab.map (·.1) ∨ ∃ g ∈ s.surfsOf, ∀ v, f.sideAt v = 0 → g.sideAt v = 0
   uses : ∀ i ∈ r.uses, i < T.length
@@ -119,13 +128,13 @@ private theorem side_place : ∀ (x : SignType) (turned flip : Bool), x ≠ 0 �
 
 private theorem side_ne : ∀ (x : SignType) (turned : Bool), x ≠ 0 → (if turned then -1 else 1) * x ≠ 0 := by decide
 
-theorem prim_go {at_ : Option Place} : ∀ {sides : List (Surf × Bool)} {tab : Table} {l : List (ℕ × Bool)},
-    (∀ x ∈ sides, ∃ n d, x.1 = .plane n d ∧ n.Fit ∧ d.Fit ∧ n.isZero = false) → (∀ x ∈ tab, x.1.IsPlane) →
+theorem prim_go {P Q : Surf → Prop} (known : Surf.Compared P Q) {at_ : Option Place} : ∀ {sides : List (Surf × Bool)} {tab : Table} {l : List (ℕ × Bool)},
+    (∀ x ∈ sides, P x.1) → (∀ x ∈ tab, Q x.1) →
     (∀ x ∈ l, x.1 < tab.length) →
     let R := sides.foldl (fun (acc : Table × List (Nat × Bool)) (s, flip) =>
       let (tab, i, turned) := acc.1.put s at_
       (tab, (i, flip != turned) :: acc.2)) (tab, l)
-    (∀ x ∈ R.1, x.1.IsPlane) ∧ tab.map (·.1) <+: R.1.map (·.1) ∧
+    (∀ x ∈ R.1, Q x.1) ∧ tab.map (·.1) <+: R.1.map (·.1) ∧
     (∀ f ∈ R.1.map (·.1), f ∈ tab.map (·.1) ∨ ∃ g ∈ sides, ∀ v, f.sideAt v = 0 → g.1.sideAt v = 0) ∧
     (∀ x ∈ R.2, x.1 < R.1.length) ∧ ∀ v, (∀ x ∈ sides, x.1.sideAt v ≠ 0) →
       ((∀ x ∈ R.2, insideOf (R.1.map (·.1)) v x.1 ≠ x.2) ↔ (∀ x ∈ l, insideOf (tab.map (·.1)) v x.1 ≠ x.2) ∧
@@ -133,7 +142,7 @@ theorem prim_go {at_ : Option Place} : ∀ {sides : List (Surf × Bool)} {tab : 
   | [], tab, l, _, ht, hl => ⟨ht, List.prefix_rfl, fun f hf => .inl hf, hl, fun v _ => by simp⟩
   | (s, flip) :: sides, tab, l, hs, ht, hl => by
     rcases hp : tab.put s at_ with ⟨tab', i, turned⟩
-    obtain ⟨a, b, c, f, hf, side⟩ := Table.put_spec (hs _ List.mem_cons_self) ht hp
+    obtain ⟨a, b, c, f, hf, side⟩ := Table.put_spec known (hs _ List.mem_cons_self) ht hp
     have hi : i < tab'.length := by
       have := (List.getElem?_eq_some_iff.1 hf).1
       simpa using this
@@ -142,7 +151,7 @@ theorem prim_go {at_ : Option Place} : ∀ {sides : List (Surf × Bool)} {tab : 
       rcases List.mem_cons.1 hx with rfl | hx
       · exact hi
       · exact (hl x hx).trans_le (by simpa using b.length_le)
-    obtain ⟨a', b', c', d', e'⟩ := prim_go (at_ := at_) (fun x hx => hs x (List.mem_cons_of_mem _ hx)) a hl'
+    obtain ⟨a', b', c', d', e'⟩ := prim_go known (at_ := at_) (fun x hx => hs x (List.mem_cons_of_mem _ hx)) a hl'
     simp only [List.foldl_cons, hp]
     refine ⟨a', b.trans b', fun g hg => ?_, d', fun v hv => ?_⟩
     · rcases c' g hg with k | ⟨h, m, k⟩
@@ -158,13 +167,14 @@ theorem prim_go {at_ : Option Place} : ∀ {sides : List (Surf × Bool)} {tab : 
       simp only [List.mem_cons, forall_eq_or_imp, old, new]
       tauto
 
-theorem number_spec : ∀ {s : Solid} (_ : s.Planar) (_ : s.no = none) (limit : Option Place) {tab : Table}
-    (_ : ∀ x ∈ tab, x.1.IsPlane),
-    s.Numbers tab (s.number limit tab).1 (s.number limit tab).2 := by
-  have two : ∀ {a b c : Solid} {tab T U : Table} {x y r : Rule}, a.Numbers tab T x → b.Numbers T U y →
+/-- The rule of a recipe over its table tells its points, for every kind of surface that the kernel compares rightly. -/
+theorem number_compared {P Q : Surf → Prop} (known : Surf.Compared P Q) : ∀ {s : Solid} (_ : ∀ f ∈ s.surfsOf, P f) (_ : s.no = none)
+    (limit : Option Place) {tab : Table} (_ : ∀ x ∈ tab, Q x.1),
+    s.Numbers tab (s.number limit tab).1 (s.number limit tab).2 Q := by
+  have two : ∀ {a b c : Solid} {tab T U : Table} {x y r : Rule}, a.Numbers tab T x Q → b.Numbers T U y Q →
       c.surfsOf = a.surfsOf ++ b.surfsOf → r.uses = x.uses ∪ y.uses →
       (∀ (z : Space) (e : ℕ → Bool), (x.eval e = true ↔ z ∈ a.points) → (y.eval e = true ↔ z ∈ b.points) →
-        (r.eval e = true ↔ z ∈ c.points)) → c.Numbers tab U r := by
+        (r.eval e = true ↔ z ∈ c.points)) → c.Numbers tab U r Q := by
     intro a b c tab T U x y r A B hc hr h
     refine ⟨B.plane, A.more.trans B.more, fun f hf => ?_, fun i hi => ?_, fun z hz => ?_⟩
     · rw [hc]
@@ -185,7 +195,7 @@ theorem number_spec : ∀ {s : Solid} (_ : s.Planar) (_ : s.no = none) (limit : 
   induction s with
   | prim sides box =>
     intro hs no limit tab ht
-    have key := prim_go (at_ := do (← limit).meet (← (Solid.prim sides box).place)) (sides := sides) (l := [])
+    have key := prim_go known (at_ := do (← limit).meet (← (Solid.prim sides box).place)) (sides := sides) (l := [])
       (fun x hx => hs x.1 (List.mem_map_of_mem hx)) ht (by simp)
     obtain ⟨a, b, c, d, e⟩ := key
     refine ⟨a, b, fun f hf => (c f hf).imp id fun ⟨g, m, k⟩ => ⟨g.1, List.mem_map_of_mem m, k⟩, ?_, fun z hz => ?_⟩
@@ -226,6 +236,10 @@ theorem number_spec : ∀ {s : Solid} (_ : s.Planar) (_ : s.no = none) (limit : 
     intro hs no limit tab ht
     have A := ih hs no limit ht
     exact ⟨A.plane, A.more, A.own, A.uses, A.tells⟩
+
+theorem number_spec {s : Solid} (hs : s.Planar) (no : s.no = none) (limit : Option Place) {tab : Table}
+    (ht : ∀ x ∈ tab, x.1.IsPlane) : s.Numbers tab (s.number limit tab).1 (s.number limit tab).2 :=
+  number_compared compared_planes hs no limit ht
 
 /-- The point `z` is strictly on the side that each member of `l` keeps. -/
 private def Kept (l : List (Surf × Bool)) (z : Space) : Prop := ∀ x ∈ l, (x.1.sideAt (coords z) < 0 ↔ x.2 = false)
