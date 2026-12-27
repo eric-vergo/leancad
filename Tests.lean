@@ -1539,8 +1539,8 @@ def handChecks : List (String × Res Solid × Val) :=
    ("a cylinder outside a hyperboloid of one sheet, in a part with no box",
      .ok (prim [(.cyl (at_ 0 0 0) (at_ 0 0 1) 4, false), (.quad (at_ 0 0 0) (at_ 0 0 1) 1 0 1, true)] none),
      Val.ofSurd (4 * root 3) * π),
-   ("an outline that a parabola is cut into, turned, rebuilt from its faces with no box",
-     do described (← revolvePath (10, 0) [.to (20, 0), .to (20, 5), .bend (15, 0) 1 (10, 5)]),
+   ("an outline that a parabola is cut into, turned, edited without a change",
+     do (← revolvePath (10, 0) [.to (20, 0), .to (20, 5), .bend (15, 0) 1 (10, 5)]).edited fun s => .ok (some s),
      n 1000 * π),
    -- A flat part turned sweeps a solid: the square, from 1 to 2 out, sweeps a quarter or a half of a ring of area 3π.
    -- An edge or a face of each of these lies on the axis.
@@ -3645,11 +3645,9 @@ def markChecks : List (String × Bool) :=
        return (Brep.make s).toOption.any (·.exactness == .exact) && t.exactness == m &&
          t.report.toOption.any fun r => r.exactness == m &&
            (m != .exact || (r.volume - 796 * Val.pi).isZero) : Res Bool).toOption.getD false),
-   ("parts edited from an approximate boundary given to it are approximate",
+   ("a solid described by the faces of an approximate boundary is approximate",
      [false, true].all fun all => markedRough do
-       let b ← Brep.make roughBlock
-       let round := b.surfs.zipIdx.filterMap fun (t, i) => match t with | .torus .. => some i | _ => none
-       return (← roughBlock.fromFaces b round all).1),
+       return (← roughCut.fromFaces (← Brep.make roughCut) [] all).1),
    ("an approximate sheet thickened by nothing is approximate",
      markedRough (({ of := roughBlock } : Sheet).thickened 0 0))]
 
