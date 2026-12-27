@@ -249,7 +249,8 @@ def Net.mesh (n : Net) (fine : Float := 1 / 2000) : Except String Mesh := do
   let used := n.faces.foldl (fun (h : Std.HashSet Nat) f => f.loops.foldl (fun h l => l.foldl (fun h e => h.insert e.piece) h) h) {}
   let all := n.pieces.flatMap fun p => #[p.knots[0]!.p, p.knots[p.knots.size / 2]!.p]
   let some first := all[0]? | throw "a solid without edges"
-  let tol := fine * (all.foldl upper first - all.foldl lower first).len
+  let size := (all.foldl upper first - all.foldl lower first).len
+  let tol := fine * size
   let runs := (n.pieces.mapIdx fun i p => Task.spawn fun _ => if used.contains i then p.sampled n.skins tol else #[]).map Task.get
   -- An edge begins and ends at its corners, whatever faces it is seen from.
   let place := fun (i : Nat) (k : Nat) => let p := n.pieces[i]!
@@ -257,27 +258,33 @@ def Net.mesh (n : Net) (fine : Float := 1 / 2000) : Except String Mesh := do
   let one := fun (f : Face) => do
     let s := n.skins[f.skin]!
     let flat := match s.form with | .plane .. => true | _ => false
+    -- Whether the sides of the triangles of a flat face, which are straight in its plane, are drawn straight in its parameters too: where the surface is
+    -- the even map of its four corners.
+    let even := flat && f.loops.all fun l => l.all fun e => runs[e.piece]!.all fun x =>
+      let (u, v) := (x.par[2 * e.slot]!, x.par[2 * e.slot + 1]!)
+      (((s.at_ 0 0).mix (s.at_ 1 0) u).mix ((s.at_ 0 1).mix (s.at_ 1 1) u) v - s.at_ u v).len ≤ solved * size
+    let inPlane := flat && !even
     let loops := f.loops.map fun l =>
       let around := l.flatMap fun e => Id.run do
         let run := runs[e.piece]!
         let order := (Array.range run.size).map fun k => if e.fwd then k else run.size - 1 - k
         return order.map fun k => (((run[k]!.par[2 * e.slot]!, run[k]!.par[2 * e.slot + 1]!) : Flat), place e.piece k)
-      -- The end of an edge is the start of the next, but at a tip, where they are apart in the parameters. A flat face is not seen in these. The parameters of
-      -- one vertex on two edges are known less well than the vertex, but are nearer than a place that a curve is traced in.
+      -- The end of an edge is the start of the next, but at a tip, where they are apart in the parameters. A face that is drawn in its plane is not seen in
+      -- these. The parameters of one vertex on two edges are known less well than the vertex, but are nearer than a place that a curve is traced in. Corners
+      -- that are one vertex though the surface has them apart are the two sides of something thin, and both are kept.
       let m := around.size
       let around := (Array.range m).filterMap fun i =>
         let ((u, v), p) := around[i]!; let ((u', v'), p') := around[(i + 1) % m]!
-        let one := (p - p').len == 0
-        if one && flat || (u - u').abs + (v - v').abs < (if one then Tol.short else Tol.corner / 8) then none else some ((u, v), p)
+        let one := !even && (p - p').len == 0 && (s.at_ u v - s.at_ u' v').len ≤ solved * size
+        if one && inPlane || (u - u').abs + (v - v').abs < (if one then Tol.short else Tol.corner / 8) then none else some ((u, v), p)
       if f.out then around else around.reverse
     let ends := loops.flatten.map (·.1)
-    -- The sides of the triangles of a flat face are straight in its plane, and in the parameters of its surface they need not be.
-    let drawn : Array (Array Flat) := match s.form with
-      | .plane _ z =>
+    let drawn : Array (Array Flat) := match s.form, inPlane with
+      | .plane _ z, true =>
         let n := if ends.foldl (fun (t : Float) (u, v) => t + (s.normal u v).dot z) 0 < 0 then -z.unit else z.unit
         let i := ((if n.x.abs < 0.6 then ⟨1, 0, 0⟩ else ⟨0, 1, 0⟩ : Pt).cross n).unit
         loops.map (·.map fun (_, p) => (p.dot i, p.dot (n.cross i)))
-      | _ => loops.map fun l => l.map (·.1)
+      | _, _ => loops.map fun l => l.map (·.1)
     let some first := drawn.flatten[0]? | throw "a face without an edge"
     let lo := drawn.flatten.foldl (fun (m : Flat) p => (min m.1 p.1, min m.2 p.2)) first
     let hi := drawn.flatten.foldl (fun (m : Flat) p => (max m.1 p.1, max m.2 p.2)) first
