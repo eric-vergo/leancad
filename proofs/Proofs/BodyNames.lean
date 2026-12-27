@@ -1,6 +1,8 @@
 import LeanKernel.ApproxFeature
+import LeanKernel.Moving
 import LeanKernel.Parting
 import LeanKernel.Repeats
+import LeanKernel.Resized
 import LeanKernel.Setback
 import Proofs.Joining
 import Proofs.Setback
@@ -15,6 +17,7 @@ of one solid can carry the name of the same feature.
 
 * `splitNames` covers a single cut, declared cuts and cuts by several tools.
 * `copyNames` covers every pattern and both modes of the mirror.
+* `movedNames` covers copies that are shifted or turned, and bodies that are moved, scaled or made thicker.
 * `addedNames` covers parts built by appending a solid or a recipe.
 * `editedNames` covers work on existing bodies, including a supplied callback.
 * `solidNames` covers operations that make bodies from one solid.
@@ -41,10 +44,20 @@ def copyNames : Prop :=
     ∀ (p : Pattern) (only without : List String) (f : String) (plane : FaceFrame) (keep : Bool),
       namedResult (b.copied p only without f) ∧ namedResult (b.mirrored plane only keep f)
 
+/-- A copy that a shift or a turn puts beside the bodies gets a name that none of them has. Bodies that are moved, scaled or offset in place keep
+their names. -/
+def movedNames : Prop :=
+  ∀ (b : Bodies), b.names.Nodup →
+    ∀ (c : Copy) (shift : Shift) (axis : Axis) (angle : Rat) (k t : Surd) (centre : P3) (only : List String) (keep rounded : Bool) (f : String),
+      namedResult (b.putBeside c only f) ∧ namedResult (b.putAt c only keep f) ∧
+      namedResult (b.translated shift only keep f) ∧ namedResult (b.rotated axis angle only keep f) ∧
+      namedResult (b.duplicated shift only f) ∧ namedResult (b.duplicatedAround axis angle only f) ∧
+      namedResult (b.scaledAbout k centre only) ∧ namedResult (b.offsetBy t only rounded)
+
 /-- An explicit new body needs a name of its own. -/
 def addedNames : Prop :=
   ∀ (b : Bodies), b.names.Nodup → ∀ (f : String) (s : Solid) (x : Loft.Built),
-    namedResult (b.beside f x) ∧ namedResult (b.withBody s f)
+    namedResult (b.beside f x) ∧ namedResult (b.withBody s f) ∧ namedResult (b.withBody x f)
 
 /-- Changes by name and selections preserve uniqueness. A callback can choose names. -/
 def editedNames : Prop :=
@@ -62,7 +75,8 @@ def solidNames : Prop :=
     (s.bodies f).names.Nodup ∧ namedResult (Res.whole (.ok s)) ∧
     namedResult (s.withBody new f) ∧ namedResult (s.split tool f) ∧
     namedResult (x.split tool f) ∧ namedResult (s.splitEach tools f) ∧
-    namedResult (s.copiedApart p without f) ∧ namedResult (s.mirroredApart plane f)
+    namedResult (s.copiedApart p without f) ∧ namedResult (s.mirroredApart plane f) ∧
+    namedResult (x.bodies f) ∧ namedResult (x.withBody new f) ∧ namedResult (x.withBody x f)
 
 /-- Operations that cut, drill, repeat a cut or set faces back cannot introduce
 duplicate names. A pattern here ranges over every direction and count. -/
@@ -215,6 +229,45 @@ theorem copyNames_holds : copyNames := by
   · simp only [Bodies.mirrored, ite_true, Res.during_eq_ok] at h
     exact copied_ok b _ _ _ _ c h
 
+private theorem putBeside_ok (b : Bodies) (c : Copy) (only : List String) (f : String) : namedResult (b.putBeside c only f) := by
+  intro d h
+  simp only [Bodies.putBeside] at h
+  obtain ⟨_, _, h⟩ := bound h
+  obtain ⟨_, _, h⟩ := bound h
+  obtain ⟨_, _, h⟩ := bound h
+  obtain ⟨_, ha, h⟩ := bound h
+  cases h
+  exact apart_ok (Bodies.distinguish_nodup _ _) ha
+
+private theorem putAt_ok {b : Bodies} (nd : b.names.Nodup) (c : Copy) (only : List String) (keep : Bool) (f : String) :
+    namedResult (b.putAt c only keep f) := by
+  cases keep
+  · simp only [Bodies.putAt, Bool.false_eq_true, ite_false]
+    exact onEach_ok nd _ _
+  · simp only [Bodies.putAt, ite_true]
+    exact putBeside_ok b c only f
+
+/-- What moves in place is an edit of the bodies, and what is kept gets its copies as a pattern does. -/
+theorem movedNames_holds : movedNames := by
+  intro b nd c shift axis angle k t centre only keep rounded f
+  refine ⟨putBeside_ok b c only f, putAt_ok nd c only keep f, ?_, ?_, ?_, ?_, onEach_ok nd _ _, onEach_ok nd _ _⟩
+  · intro d h
+    simp only [Bodies.translated, Res.during_eq_ok] at h
+    obtain ⟨_, _, h⟩ := bound h
+    exact putAt_ok nd _ _ _ _ d h
+  · intro d h
+    simp only [Bodies.rotated, Res.during_eq_ok] at h
+    obtain ⟨_, _, h⟩ := bound h
+    exact putAt_ok nd _ _ _ _ d h
+  · intro d h
+    simp only [Bodies.duplicated, Res.during_eq_ok] at h
+    obtain ⟨_, _, h⟩ := bound h
+    exact putBeside_ok _ _ _ _ d h
+  · intro d h
+    simp only [Bodies.duplicatedAround, Res.during_eq_ok] at h
+    obtain ⟨_, _, h⟩ := bound h
+    exact putBeside_ok _ _ _ _ d h
+
 private theorem appending {b c : Bodies} (nd : b.names.Nodup) {x : Body}
     (hc : c.list = b.list ++ [x]) (fresh : x.name ∉ b.names) : c.names.Nodup := by
   unfold Bodies.names
@@ -227,23 +280,34 @@ private theorem withBody_ok {b : Bodies} (nd : b.names.Nodup) (s : Solid) (f : S
   obtain ⟨fresh, hc⟩ := withBodyBodies_holds b c s f h
   exact appending nd hc fresh
 
+private theorem withBuilt_ok {b : Bodies} (nd : b.names.Nodup) (x : Loft.Built) (f : String) :
+    namedResult (b.withBody x f) := by
+  intro c h
+  obtain ⟨fresh, y, _, hn, hc⟩ := withBodyBuilt_holds b c x f h
+  exact appending nd hc (hn ▸ fresh)
+
+private theorem oneBuilt_ok (x : Loft.Built) (f : String) : namedResult (x.bodies f) := by
+  intro c h
+  obtain ⟨y, _, hc⟩ := oneBuilt_holds x f c h
+  unfold Bodies.names
+  rw [hc]
+  exact List.nodup_singleton _
+
 /-- Explicitly named additions only succeed with a name of their own. -/
 theorem addedNames_holds : addedNames := by
   intro b nd f s x
-  refine ⟨?_, withBody_ok nd s f⟩
+  refine ⟨?_, withBody_ok nd s f, withBuilt_ok nd x f⟩
   intro c h
   simp only [Bodies.beside] at h
-  split at h
-  · cases h
+  obtain ⟨y, hy, h⟩ := bound h
   split at h
   · cases h
   rename_i fresh
   cases h
   refine appending nd rfl ?_
-  have free : f ∉ b.names := by
-    intro m
-    exact fresh (by simp [m])
-  cases x <;> exact free
+  rw [(anyBody_holds _ _ _ hy).1]
+  intro m
+  exact fresh (by simp [m])
 
 private theorem met_ok (b : Bodies) (s : Solid) (l : List String)
     (act : Body → Solid.Seen × Exactness → Res Body) : namedResult (b.met s l act) := by
@@ -285,13 +349,19 @@ theorem solidNames_holds : solidNames := by
   intro s new x tool tools p without f plane
   refine ⟨one s f, ?_, withBody_ok (one s s!"{f}.base") new f, split_ok (one s "") tool [] f, ?_,
     each_ok (s.bodies "") tools [] f, copied_ok (s.bodies "") p [] without f,
-    copied_ok (s.bodies "") (.mirror plane) [] [] f⟩
+    copied_ok (s.bodies "") (.mirror plane) [] [] f, oneBuilt_ok x f, ?_, ?_⟩
   · intro c h
     cases h
     exact one s ""
   · intro c h
     obtain ⟨v, _, hv⟩ := splitBuilt_holds x c tool f h
     exact split_ok (one v "") tool [] f c hv
+  · intro c h
+    obtain ⟨y, _, h⟩ := bound h
+    exact withBody_ok (b := ⟨[y]⟩) (List.nodup_singleton y.name) new f c h
+  · intro c h
+    obtain ⟨y, _, h⟩ := bound h
+    exact withBuilt_ok (b := ⟨[y]⟩) (List.nodup_singleton y.name) x f c h
 
 private theorem cuts_ok {b : Bodies} (nd : b.names.Nodup) (ts : List Solid)
     (only : List String) (n : String) : namedResult (b.cutByEach ts only n) := by
