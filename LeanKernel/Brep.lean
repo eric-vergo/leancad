@@ -1362,13 +1362,13 @@ def assemble (tab : Table) (rule : Rule) (asked left : List ((Surf × List Place
   -- Where a face is pinched at an end of another of its edges, or where another touches it, the edge has a vertex too.
   let tips := places.zipIdx.flatMap fun ((e, l), i) =>
     ((e.ends.map fun (a, b) => [Tip.at_ i e true false a, Tip.at_ i e true true b]).getD []) ++ l.map (Tip.at_ i e false false)
-  let split := places.zipIdx.map fun ((e, l), i) =>
+  let split := (places.zipIdx.map fun ((e, l), i) => Task.spawn fun _ =>
     let (pinched, unsure) := pinches surfs tips i e l
     let more := many.filterMap fun ((p, l) : P3 × List Use) =>
       if l.any fun u => e.uses.any fun v => u.surf == v.surf && u.out == v.out then e.curve.at? p else none
     -- Two rims of a face that meet at one point do not divide it, so a whole circle with one such place stays whole.
     let one := (inside e pinched).eraseDups.length < 2
-    (cutAt e (if e.ends.isNone && more.isEmpty && one then [] else pinched ++ more), unsure)
+    (cutAt e (if e.ends.isNone && more.isEmpty && one then [] else pinched ++ more), unsure)).map Task.get
   let edges := split.flatMap (·.1)
   -- An edge where more than two faces meet becomes one edge per pair of them.
   let edges := edges.flatMap fun e => (byTwos e.uses).map fun l => { e with uses := l }
