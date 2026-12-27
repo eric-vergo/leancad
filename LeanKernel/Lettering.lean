@@ -258,4 +258,130 @@ def MarkOK : Prop :=
       (tool style stamps).placed f.o f.i f.j f.k = .ok placed ∧ placed.no = none ∧
       result = finish style.role host placed
 
+/-- The patch has room behind its face. -/
+theorem layout_size : LayoutSize := by
+  intro patch style table word stamps h
+  unfold layout at h
+  split at h
+  · cases h
+  rename_i pos
+  exact Decidable.byContradiction pos
+
+private theorem layout_checks {patch : Patch} {style : Style} {table : Table} {word : String}
+    {stamps : List Stamp} (h : layout patch style table word = .ok stamps) :
+    0 < style.depth ∧ 0 < style.least ∧ (style.role = .cut → style.depth < patch.back) ∧
+    arrange patch style table style.x word.toList = .ok stamps := by
+  unfold layout at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  rename_i sizes
+  split at h
+  · cases h
+  rename_i depth
+  split at h
+  · cases h
+  split at h
+  · cases h
+  obtain ⟨_, hd, hw, _⟩ := Decidable.byContradiction sizes
+  exact ⟨hd, hw, fun cut => Rat.not_le.mp fun le => depth ⟨cut, le⟩, h⟩
+
+private theorem arrange_ok (patch : Patch) (style : Style) (table : Table)
+    (x : Rat) (cs : List Char) (stamps : List Stamp)
+    (h : arrange patch style table x cs = .ok stamps) :
+    Ordered patch style table x cs stamps ∧ stamps.map Stamp.char = cs ∧
+      ∀ s ∈ stamps, wide s.loops style.least = true ∧ Solid.outlines (convert s.loops) = .ok s.parts := by
+  induction cs generalizing x stamps with
+  | nil =>
+    rw [arrange] at h
+    cases h
+    exact ⟨trivial, rfl, fun _ hm => nomatch hm⟩
+  | cons c cs ih =>
+    simp only [arrange] at h
+    split at h
+    · cases h
+    rename_i g lookup
+    split at h
+    · cases h
+    rename_i adv
+    split at h
+    · cases h
+    rename_i endCell
+    split at h
+    · cases h
+    rename_i bounds
+    split at h
+    · cases h
+    rename_i width
+    split at h
+    · cases h
+    rename_i parts grouped
+    split at h
+    · cases h
+    rename_i visible
+    split at h
+    · cases h
+    rename_i rest next
+    cases h
+    obtain ⟨order, chars, valid⟩ := ih _ rest next
+    refine ⟨?_, congrArg (List.cons c) chars, ?_⟩
+    · rw [Ordered]
+      refine ⟨g, lookup, Decidable.byContradiction adv, Rat.not_lt.mp endCell,
+        rfl, rfl, rfl, ?_, ?_, order⟩
+      · intro p hp
+        exact of_decide_eq_true (List.all_eq_true.mp (Decidable.byContradiction bounds) p hp)
+      · intro ne
+        exact Bool.eq_false_iff.mpr fun empty => visible ⟨ne, empty⟩
+    · intro s mem
+      rcases List.mem_cons.mp mem with rfl | later
+      · exact ⟨Decidable.byContradiction width, grouped⟩
+      · exact valid _ later
+
+/-- The accepted stamps preserve every character and its checked contours. -/
+theorem layout_ok : LayoutOK := by
+  intro patch style table word stamps h
+  exact arrange_ok patch style table style.x word.toList stamps (layout_checks h).2.2.2
+
+/-- Recover the actual layout, checked frame and tool from the final solid. -/
+theorem mark_ok : MarkOK := by
+  intro host patch style table word result h
+  cases hm : make host patch style table word with
+  | error why => rw [mark, hm] at h; cases h
+  | ok pair =>
+    obtain ⟨stamps, s⟩ := pair
+    rw [mark, hm] at h
+    cases h
+    simp only [make] at hm
+    split at hm
+    · cases hm
+    rename_i row lay
+    split at hm
+    · cases hm
+    rename_i coords
+    split at hm
+    · cases hm
+    rename_i frame
+    split at hm
+    · cases hm
+    rename_i hostOk
+    split at hm
+    · cases hm
+    rename_i backing
+    split at hm
+    · cases hm
+    rename_i toolOk
+    split at hm
+    · cases hm
+    rename_i placed moved
+    split at hm
+    · cases hm
+    rename_i placedOk
+    have resultEq := congrArg Prod.snd (Except.ok.inj hm)
+    obtain ⟨hd, hw, hc, _⟩ := layout_checks lay
+    have fits := Decidable.byContradiction coords
+    simp only [Bool.and_eq_true] at fits
+    exact ⟨row, placed, lay, frame, fits.1.1.1, fits.1.1.2, fits.1.2, fits.2, hd, hw, hc,
+      hostOk, Decidable.byContradiction backing, toolOk, moved, placedOk, resultEq.symm⟩
+
 end LeanKernel.Lettering
