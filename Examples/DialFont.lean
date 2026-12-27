@@ -29,19 +29,19 @@ def place (p : Point) : Solid.P2 :=
   (.ofRat (p.1 / 1000 : Rat), .ofRat ((p.2 - 640) / 1000 : Rat))
 
 /-- Keep the points to the left of a directed line in the horizontal plane. -/
-private def left (a b : Point) : Surf × Bool :=
+def left (a b : Point) : Surf × Bool :=
   let x := b.2 - a.2
   let y := a.1 - b.1
   let h := x * a.1 + y * (a.2 - 640)
   (.plane (vec (.ofRat x) (.ofRat y) 0) (.ofRat (h / 1000 : Rat)), false)
 
 /-- Extrude one convex piece. The common prism supplies the top and bottom. -/
-private def pillar (points : List Point) : Solid :=
+def pillar (points : List Point) : Solid :=
   .prim ((Solid.sides points).map fun (a, b) => left a b) none
 
 /-- `Solid.parabolic` takes the three controls of a quadratic Bézier. Intersect its
 interior with the side of the chord containing the pole to get the cap. -/
-private def cap (a p b : Point) : Bool × Solid :=
+def cap (a p b : Point) : Bool × Solid :=
   let turnsLeft := decide ((b.1 - a.1) * (p.2 - a.2) > (b.2 - a.2) * (p.1 - a.1))
   let side := if turnsLeft then left a b else left b a
   (turnsLeft, Solid.prim [side] none ∩ Solid.parabolic (place a) (place p) (place b))
