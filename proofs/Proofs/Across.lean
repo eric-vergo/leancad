@@ -1,4 +1,5 @@
 import LeanKernel.Across
+import Proofs.Between
 import Proofs.Hull
 import Proofs.Marks
 import Proofs.Placed
@@ -12,13 +13,18 @@ import Proofs.Slant
 A round over the faces between two others is made along the ball that `Solid.balls` finds. In this file we prove that each such ball
 satisfies the three conditions it is found from, and that the condition of a side means that the ball touches it: its centre is one
 radius from a straight side, on the side that is asked for, and from the centre of a round one it is as far as the two radii
-together, or their difference. So the radius of a round over a face is that of a ball that touches the three faces' surfaces.
+together, where the ball is asked to lie outside it, or their difference, where inside. So the radius of a round over a face is that
+of a ball that touches the three faces' surfaces. The other way, we prove that each ball which satisfies the three conditions is
+found, where it is isolated.
 
-The other way, we prove that each ball which satisfies the three conditions is found, where it is isolated. For which solids a round
-is then given, and not refused, is open: that needs the steps after it, which follow the outline (`Solid.Corner.next`), choose
-among the balls (`Solid.Run.rests`, `Solid.restsOn`) and look at the result (`Solid.Rest.holds`), to refuse nothing that is right.
-`Tests/Across.lean` tests it on ordinary parts, up to both ends of the radii that fit. That the kernel takes the right one of
-several balls, and that the solid it makes is the one the ball leaves, is not covered either.
+A round takes or fills one region for each ball, between the ball and the outline that it goes over (`Solid.Rest.region`). We prove
+that what is made agrees with the old solid at every point outside these regions, and that the region of a round over at least one
+face has nothing of the ball in it.
+
+Four things are open and only tested, in `Tests/Across.lean`: that the outline is read rightly from the boundary
+(`Solid.Corner.next`), that the ball which is taken is the one that is meant (`Solid.Run.rests`), that its region lies between the
+two contacts and has all that it should (`Solid.Rest.holds` and `Solid.Rest.only` look for that), and for which solids a round is
+given and not refused.
 
 We also prove that what is made is no more exact than the boundary it is read from.
 
@@ -31,6 +37,10 @@ We also prove that what is made is no more exact than the boundary it is read fr
 * `LeanKernel.Solid.balls_sound`: each ball that is found satisfies the three conditions, and its radius is positive.
 * `LeanKernel.Solid.balls_complete`: each isolated ball that satisfies them is found.
 * `LeanKernel.Solid.tangent_line`, `LeanKernel.Solid.tangent_circle`: what the condition of a side says.
+* `LeanKernel.Solid.tangent_fit`: that condition has well-formed numbers, as the two statements on balls ask.
+* `LeanKernel.Solid.roundedRuns_points`: a round changes nothing outside its regions.
+* `LeanKernel.Solid.region_ball`: a region has nothing of the ball in it.
+* `LeanKernel.Solid.filletedAcross_ok`, `LeanKernel.Solid.filletedOver_ok`: both commands give such a round.
 * `LeanKernel.Spec.filletedAcrossMark_holds`, `LeanKernel.Spec.filletedOverMark_holds`: the marks of the two rounds.
 
 ## Tags
@@ -266,12 +276,16 @@ theorem tangent_line {s : Side} {p : P2} {outer : Bool} {t : Tangent} (hs : s.ce
     val_mul fs.2.real fp.2.real]
   cases outer <;> simp only [Bool.false_eq_true, ite_false, ite_true, val_neg, one] <;> constructor <;> intro h <;> linarith
 
-/-- What the condition of a round side about `m` says: the centre of the ball is as far from `m` as the radius of the side and that
-of the ball together, or as their difference. -/
+/-- What the condition of a round side about `m` says, where the outward normal at `p` is `out`: the centre of the ball is as far from
+`m` as the radius of the side and that of the ball together, where the ball is on the side of the circle away from `m`, and as their
+difference where it is on the side of `m`. It is away from `m` where the solid is within the circle and the ball outside the solid, or
+the other way round. -/
 theorem tangent_circle {s : Side} {p m : P2} {outer : Bool} {t : Tangent} (hs : s.centre = some m) (h : s.tangent p outer = .ok t)
-    (fp : p.1.Fit ∧ p.2.Fit) (fm : m.1.Fit ∧ m.2.Fit) :
-    ∃ R : ℝ, 0 ≤ R ∧ R ^ 2 = (p.1.val - m.1.val) ^ 2 + (p.2.val - m.2.val) ^ 2 ∧ ∃ k : ℝ, (k = 1 ∨ k = -1) ∧
-      ∀ v, t.Holds v ↔ (v.x - m.1.val) ^ 2 + (v.y - m.2.val) ^ 2 = (R + k * v.z) ^ 2 := by
+    (fs : s.out.1.Fit ∧ s.out.2.Fit) (fp : p.1.Fit ∧ p.2.Fit) (fm : m.1.Fit ∧ m.2.Fit) :
+    ∃ R : ℝ, 0 ≤ R ∧ R ^ 2 = (p.1.val - m.1.val) ^ 2 + (p.2.val - m.2.val) ^ 2 ∧
+      ∀ v, t.Holds v ↔ (v.x - m.1.val) ^ 2 + (v.y - m.2.val) ^ 2 =
+        if (0 < (p.1.val - m.1.val) * s.out.1.val + (p.2.val - m.2.val) * s.out.2.val ↔ outer = true)
+          then (R + v.z) ^ 2 else (R - v.z) ^ 2 := by
   have one : (1 : Surd).val = 1 := by rw [show (1 : Surd) = ofRat 1 from rfl, val_ofRat]; norm_num
   have two : (2 : Surd).Fit := fit_ofRat 2
   have v2 : (2 : Surd).val = 2 := by rw [show (2 : Surd) = ofRat 2 from rfl, val_ofRat]; norm_num
@@ -289,13 +303,24 @@ theorem tangent_circle {s : Side} {p m : P2} {outer : Bool} {t : Tangent} (hs : 
     have v0 : 0 ≤ (dot2 (p.1 - m.1, p.2 - m.2) (p.1 - m.1, p.2 - m.2)).val := by rw [vd]; positivity
     rw [root.2]; exact (Real.sq_sqrt v0).trans vd
   refine ⟨r.val, by rw [root.2]; exact Real.sqrt_nonneg _, R2, ?_⟩
+  have away : (dot2 (p.1 - m.1, p.2 - m.2) s.out).sign > 0 ↔
+      0 < (p.1.val - m.1.val) * s.out.1.val + (p.2.val - m.2.val) * s.out.2.val := by
+    simp only [dot2]
+    rw [pos_iff (add_fit (mul_fit fx fs.1).1 (mul_fit fy fs.2).1).1]
+    simp only [val_add, val_mul fx.real fs.1.real, val_mul fy.real fs.2.real, val_sub]
   generalize ek : (if (dot2 (p.1 - m.1, p.2 - m.2) s.out).sign > 0 then (if outer = true then 1 else -1 : Surd)
     else -(if outer = true then 1 else -1)) = k
-  have hk : k.Fit ∧ (k.val = 1 ∨ k.val = -1) := by
+  have hk : k.Fit ∧ k.val = if (0 < (p.1.val - m.1.val) * s.out.1.val + (p.2.val - m.2.val) * s.out.2.val ↔ outer = true)
+      then 1 else -1 := by
     subst ek
-    split <;> cases outer <;> simp [val_neg, one, f1, (neg_fit f1).1, (neg_fit (neg_fit f1).1).1]
-  refine ⟨k.val, hk.2, fun v => ?_⟩
-  have k2 : k.val ^ 2 = 1 := by rcases hk.2 with h | h <;> rw [h] <;> norm_num
+    by_cases g : (dot2 (p.1 - m.1, p.2 - m.2) s.out).sign > 0 <;> have g' := g <;> rw [away] at g' <;> cases outer <;>
+      simp [g, g', val_neg, one, f1, (neg_fit f1).1, (neg_fit (neg_fit f1).1).1]
+  intro v
+  have k2 : k.val ^ 2 = 1 := by rw [hk.2]; split <;> norm_num
+  have e : (if (0 < (p.1.val - m.1.val) * s.out.1.val + (p.2.val - m.2.val) * s.out.2.val ↔ outer = true)
+      then (r.val + v.z) ^ 2 else (r.val - v.z) ^ 2) = (r.val + k.val * v.z) ^ 2 := by
+    rw [hk.2]; split <;> ring
+  rw [e]
   simp only [Tangent.Holds, ite_true, V3.real, V3.dot, val_neg, val_sub, val_mul two.real fm.1.real, val_mul two.real fm.2.real,
     val_mul (mul_fit two hk.1).1.real root.1.real, val_mul two.real hk.1.real, v2, vd]
   simp only [dot2, val_add, val_mul fm.1.real fm.1.real, val_mul fm.2.real fm.2.real]
@@ -303,12 +328,101 @@ theorem tangent_circle {s : Side} {p m : P2} {outer : Bool} {t : Tangent} (hs : 
   · linear_combination h - R2 - v.z ^ 2 * k2
   · linear_combination h + R2 + v.z ^ 2 * k2
 
+/-- The numbers of the condition of a side are well-formed, as `balls_sound` and `balls_complete` ask for. -/
+theorem tangent_fit {s : Side} {p : P2} {outer : Bool} {t : Tangent} (h : s.tangent p outer = .ok t)
+    (fs : s.out.1.Fit ∧ s.out.2.Fit) (fp : p.1.Fit ∧ p.2.Fit) (fm : ∀ m ∈ s.centre, m.1.Fit ∧ m.2.Fit) : t.Fit := by
+  have two : (2 : Surd).Fit := fit_ofRat 2
+  have fk : (if outer then 1 else -1 : Surd).Fit := by
+    cases outer <;> simp [show (1 : Surd).Fit from fit_ofRat 1, (neg_fit (show (1 : Surd).Fit from fit_ofRat 1)).1]
+  have dot : ∀ {a b : P2}, a.1.Fit ∧ a.2.Fit → b.1.Fit ∧ b.2.Fit → (dot2 a b).Fit := fun ha hb =>
+    (add_fit (mul_fit ha.1 hb.1).1 (mul_fit ha.2 hb.2).1).1
+  unfold Side.tangent at h
+  simp only at h
+  split at h
+  · cases h
+    exact ⟨⟨fs.1, fs.2, (neg_fit fk).1⟩, (neg_fit (dot fs fp)).1⟩
+  · rename_i m hm
+    obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
+    cases h
+    have fm := fm m hm
+    have fd : (p.1 - m.1).Fit ∧ (p.2 - m.2).Fit := ⟨(sub_fit fp.1 fm.1).1, (sub_fit fp.2 fm.2).1⟩
+    have fw := @dot (p.1 - m.1, p.2 - m.2) (p.1 - m.1, p.2 - m.2) fd fd
+    refine ⟨⟨(neg_fit (mul_fit two fm.1).1).1, (neg_fit (mul_fit two fm.2).1).1,
+      (neg_fit (mul_fit (mul_fit two ?_).1 (rootOf_spec fw hr).1).1).1⟩, (sub_fit (dot fm fm) fw).1⟩
+    split
+    exacts [fk, (neg_fit fk).1]
+
+/-! ### What a round leaves alone -/
+
+private theorem points_put {c : Corner} {s q : Solid} {z : Space} (h : z ∉ q.points) :
+    z ∈ (c.put s (some q)).points ↔ z ∈ s.points := by
+  have taken : (s \ q).points = s.points \ q.points := rfl
+  have joined : (s ∪ q).points = s.points ∪ q.points := rfl
+  cases k : c.convex <;> simp [Corner.put, k, taken, joined, h]
+
+/-- A round agrees with the old solid at every point that is in no region between a ball and the outline of its run
+(`Rest.region`). -/
+theorem roundedRuns_points {s t : Solid} {b : Brep} {ways : List (List Edge)} {rests : List Rest}
+    (h : s.roundedRuns b ways rests = .ok t) {z : Space}
+    (hz : ∀ r ∈ rests, ∀ q, r.region (s, b) = .ok q → z ∉ q.points) : z ∈ t.points ↔ z ∈ s.points := by
+  simp only [roundedRuns] at h
+  obtain ⟨regions, hr, h⟩ := bind_eq_ok.1 h
+  have key : ∀ (l : List Rest) (m : List (Rest × Solid)),
+      l.mapM (fun t => return (t, ← t.region (s, b))) = Except.ok m → ∀ x ∈ m, x.1 ∈ l ∧ x.1.region (s, b) = .ok x.2 := by
+    intro l
+    induction l with
+    | nil => intro m k x hx; cases k; cases hx
+    | cons r l ih =>
+      intro m k x hx
+      rw [List.mapM_cons] at k
+      obtain ⟨u, hu, k⟩ := bind_eq_ok.1 k
+      obtain ⟨q, hq, hu⟩ := bind_eq_ok.1 hu
+      obtain ⟨m', hm, k⟩ := bind_eq_ok.1 k
+      cases hu
+      cases k
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exact ⟨List.mem_cons_self, hq⟩
+      · exact ⟨List.mem_cons_of_mem _ (ih _ hm x hx).1, (ih _ hm x hx).2⟩
+  have key := key rests regions hr
+  have fold : ∀ (l : List (Rest × Solid)) (m : Solid), (∀ x ∈ l, z ∉ x.2.points) →
+      (z ∈ (l.foldl (fun m (t, x) => t.run.edge.put m (some x)) m).points ↔ z ∈ m.points) := by
+    intro l
+    induction l with
+    | nil => intro m _; rfl
+    | cons x l ih =>
+      intro m k
+      exact (ih _ fun y hy => k y (List.mem_cons_of_mem _ hy)).trans (points_put (k x List.mem_cons_self))
+  have e := fold regions s fun x hx => hz x.1 (key x hx).1 x.2 (key x hx).2
+  repeat' obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+  split at h
+  all_goals
+    repeat' obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    cases h
+    rw [points_withMark', ← points_bare, bare_carrying, points_bare, e]
+
+/-- The region of a round over at least one face has nothing of the ball in it, swept along the edge or round its axis. -/
+theorem region_ball {r : Rest} {g : Solid × Brep} {q : Solid} (h : r.region g = .ok q)
+    (far : ¬(r.run.a.length = 1 ∧ r.run.z.length = 1)) :
+    ∃ d, r.run.edge.disc r.centre r.r = .ok d ∧ Disjoint q.points (prim [(d, false)] none).points := by
+  simp only [Rest.region] at h
+  obtain ⟨d, hd, h⟩ := bind_eq_ok.1 h
+  split at h
+  · rename_i k
+    exact absurd (by simpa using k) far
+  repeat' obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+  cases h
+  exact ⟨d, hd, Set.disjoint_left.2 fun _ k k' => k.2 k'⟩
+
 end Solid
 
 namespace Spec
 
 /-- A solid rounded over the faces between two others is no more exact than its boundary. -/
-def roundedRunsMark : Prop := ∀ (s t : Solid) (b : Brep) rests, s.roundedRuns b rests = .ok t → t.exactness ≤ b.exactness
+def roundedRunsMark : Prop := ∀ (s t : Solid) (b : Brep) ways rests,
+  s.roundedRuns b ways rests = .ok t → t.exactness ≤ b.exactness
+
+/-- So is one that is rounded by the balls seen from any of the edges they go over. -/
+def roundedByMark : Prop := ∀ (s t : Solid) (b : Brep) ways l, s.roundedBy b ways l = .ok t → t.exactness ≤ b.exactness
 
 /-- So is one that is rounded from one face to another with a given radius. -/
 def filletedAcrossMark : Prop := ∀ (s t : Solid) (b : Brep) one other r,
@@ -320,11 +434,14 @@ def filletedOverMark : Prop := ∀ (s t : Solid) (b : Brep) one middle other,
 
 end Spec
 
-theorem Spec.roundedRunsMark_holds : Spec.roundedRunsMark := fun s t b rests h => by
+theorem Spec.roundedRunsMark_holds : Spec.roundedRunsMark := fun s t b ways rests h => by
   simp only [Solid.roundedRuns] at h
   repeat' obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
-  cases h
-  exact Solid.withMark_le _ _
+  split at h
+  all_goals
+    repeat' obtain ⟨_, _, h⟩ := bind_eq_ok.1 h
+    cases h
+    exact Solid.withMark_le _ _
 
 private theorem mapError_eq_ok {ε ε' α : Type} {f : ε → ε'} {x : Except ε α} {a : α} (h : x.mapError f = .ok a) :
     x = .ok a := by
@@ -332,21 +449,58 @@ private theorem mapError_eq_ok {ε ε' α : Type} {f : ε → ε'} {x : Except �
   | error e => cases h
   | ok y => cases h; rfl
 
-theorem Spec.filletedAcrossMark_holds : Spec.filletedAcrossMark := fun s t b one other r h1 h => by
+/-- What `Solid.roundedBy` gives is a round by some of the balls it is asked to try. -/
+theorem Solid.roundedBy_ok {s t : Solid} {b : Brep} {ways : List (List Edge)} {l : List (List Rest)}
+    (h : s.roundedBy b ways l = .ok t) :
+    ∃ k : ℕ, s.roundedRuns b ways (l.filterMap fun t => t[k]?.or t.head?) = .ok t := by
+  have go : ∀ (ks : List ℕ) (e : Refusal),
+      roundedBy.go (fun k => s.roundedRuns b ways (l.filterMap fun t => t[k]?.or t.head?)) ks e = .ok t →
+      ∃ k : ℕ, s.roundedRuns b ways (l.filterMap fun t => t[k]?.or t.head?) = .ok t := by
+    intro ks
+    induction ks with
+    | nil => intro e h; cases h
+    | cons k ks ih =>
+      intro e h
+      rw [roundedBy.go] at h
+      split at h
+      · cases h; exact ⟨k, by assumption⟩
+      · exact ih _ h
+  simp only [roundedBy] at h
+  split at h
+  · cases h; exact ⟨0, by assumption⟩
+  · exact go _ _ h
+
+theorem Spec.roundedByMark_holds : Spec.roundedByMark := fun s t b _ _ h =>
+  let ⟨_, h⟩ := Solid.roundedBy_ok h
+  Spec.roundedRunsMark_holds s t b _ _ h
+
+/-- A round from one face to another is one by balls that touch both, so `Solid.roundedRuns_points` holds of it. -/
+theorem Solid.filletedAcross_ok {s t : Solid} {b : Brep} {one other : List FacePick} {r : Surd} (h1 : Brep.make s = .ok b)
+    (h : s.filletedAcross one other r = .ok t) : ∃ ways rests, s.roundedRuns b ways rests = .ok t := by
   simp only [Solid.filletedAcross, h1, Res.asked_eq_ok] at h
   repeat' first
-    | exact Spec.roundedRunsMark_holds s t b _ (mapError_eq_ok h)
+    | exact (Solid.roundedBy_ok (mapError_eq_ok h)).elim fun _ h => ⟨_, _, h⟩
     | cases h
     | obtain ⟨_, hb, h⟩ := bind_eq_ok.1 h
       try cases hb
     | split at h
 
-theorem Spec.filletedOverMark_holds : Spec.filletedOverMark := fun s t b one middle other h1 h => by
+/-- So is a round over a face. -/
+theorem Solid.filletedOver_ok {s t : Solid} {b : Brep} {one middle other : List FacePick} (h1 : Brep.make s = .ok b)
+    (h : s.filletedOver one middle other = .ok t) : ∃ ways rests, s.roundedRuns b ways rests = .ok t := by
   simp only [Solid.filletedOver, h1, Res.asked_eq_ok] at h
   repeat' first
-    | exact Spec.roundedRunsMark_holds s t b _ h
+    | exact (Solid.roundedBy_ok h).elim fun _ h => ⟨_, _, h⟩
     | cases h
     | obtain ⟨_, hb, h⟩ := bind_eq_ok.1 h
       try cases hb
+
+theorem Spec.filletedAcrossMark_holds : Spec.filletedAcrossMark := fun s t b _ _ _ h1 h =>
+  let ⟨_, _, h⟩ := Solid.filletedAcross_ok h1 h
+  Spec.roundedRunsMark_holds s t b _ _ h
+
+theorem Spec.filletedOverMark_holds : Spec.filletedOverMark := fun s t b _ _ _ h1 h =>
+  let ⟨_, _, h⟩ := Solid.filletedOver_ok h1 h
+  Spec.roundedRunsMark_holds s t b _ _ h
 
 end LeanKernel
