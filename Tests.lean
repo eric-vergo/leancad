@@ -3,6 +3,7 @@ import BrepBench.angles
 import LeanKernel.Alg
 import LeanKernel.Checked
 import Tests.Account
+import Tests.CrossHole
 import Tests.Copies
 import Tests.Kernel
 import Tests.Names
@@ -3859,8 +3860,64 @@ def known : List String := [
   ", not of the second degree, is not measured",
   "a crossing that is not alike on two sides is not measured",
   "a crossing cut short at a corner that no roots say is not measured",
-  "a crossing cut short on a bore through a ball's middle is not measured",
-  "a loop is open"]  -- https://github.com/netrondev/leancad/issues/2
+  "a crossing cut short on a bore through a ball's middle is not measured"]
+
+-- These generated pairs stop at the union, before any other report is requested.
+-- Both the printed inputs and the actual primitives must match, in order.
+private structure OpenUnion where
+  index : Nat
+  left : String
+  right : String
+  first : Solid
+  second : Solid
+  reason : String
+
+private def openUnions : List OpenUnion := [
+  ⟨51, "cone (-1, (1, -1)) + 1 along y, r 1 to 1", "ring (-1, (0, -2)) about y, 2 and 2",
+    frustum (at_ (-1) 1 (-1)) (at_ (-1) 2 (-1)) 1 1, ring (at_ (-1) 0 (-2)) (at_ 0 1 0) 2 2,
+    "a loop is open about (-1.002636, 2.000000, -0.000003)"⟩,
+  ⟨183, "cone (-1, (-1, -1)) + 3 along y, r 2 to 2", "ring (1, (2, 1)) about x, 4 and 2",
+    frustum (at_ (-1) (-1) (-1)) (at_ (-1) 2 (-1)) 2 2, ring (at_ 1 2 1) (at_ 1 0 0) 4 2,
+    "a loop is open at (-1, 2, -3)"⟩,
+  ⟨223, "cylinder (0, (2, 1)) + (4, (0, 0)) r 1", "ring (1, (0, 0)) about y, 1 and 3",
+    c 0 2 1 4 2 1 1, ring (at_ 1 0 0) (at_ 0 1 0) 1 3,
+    "a loop is open about (1.000214, 3.000000, 1.000000)"⟩,
+  ⟨306, "cylinder (-1, (2, -1)) + (2, (0, 0)) r 1", "ring (2, (0, -1)) about x, 1 and 1",
+    c (-1) 2 (-1) 1 2 (-1) 1, ring (at_ 2 0 (-1)) (at_ 1 0 0) 1 1,
+    "a loop is open about (1.000000, 1.000005, -0.996838)"⟩,
+  ⟨525, "cylinder (0, (-1, 0)) + (0, (0, 5)) r 2", "ring (2, (0, 0)) about x, 1 and 2",
+    c 0 (-1) 0 0 (-1) 5 2, ring (at_ 2 0 0) (at_ 1 0 0) 1 2,
+    "a loop is open about (0.000000, 1.000000, 0.000290)"⟩,
+  ⟨589, "cylinder (1, (-2, -2)) + (0, (0, 4)) r 1", "ring (2, (-1, -1)) about y, 2 and 1",
+    c 1 (-2) (-2) 1 (-2) 2 1, ring (at_ 2 (-1) (-1)) (at_ 0 1 0) 2 1,
+    "a loop is open about (0.000000, -2.000000, -0.999710)"⟩,
+  ⟨659, "cone (1, (-1, -1)) + 1 along z, r 1 to 0", "ring (-2, (-1, 1)) about z, 2 and 2",
+    frustum (at_ 1 (-1) (-1)) (at_ 1 (-1) 0) 1 0, ring (at_ (-2) (-1) 1) (at_ 0 0 1) 2 2,
+    "a loop is open about (0.000012, -1.004896, -1.000000)"⟩,
+  ⟨803, "ring (-2, (-1, 0)) about x, 4 and 1", "cylinder (-1, (0, 2)) + (0, (0, 5)) r 1",
+    ring (at_ (-2) (-1) 0) (at_ 1 0 0) 4 1, c (-1) 0 2 (-1) 0 7 1,
+    "a loop is open about (-1.000000, -1.000000, 4.000001)"⟩,
+  ⟨901, "ring (-2, (-1, 2)) about y, 4 and 2", "cylinder (-1, (0, 0)) + (0, (0, 5)) r 3",
+    ring (at_ (-2) (-1) 2) (at_ 0 1 0) 4 2, c (-1) 0 0 (-1) 0 5 3,
+    "a loop is open about (1.830948, 0.992843, 2.000001)"⟩]
+
+private def samePrimitive : Solid → Solid → Bool
+  | .prim sides box, .prim other extent => sides == other && box == extent
+  | _, _ => false
+
+private def OpenUnion.accepts (u : OpenUnion) (m n : String) (p q : Solid) (error : Option Refusal) : Bool :=
+  m == u.left && n == u.right && samePrimitive p u.first && samePrimitive q u.second &&
+    error.any (fun e => e.kind == .unclosed && e.why == u.reason) &&
+    let s := (p ∪ q).bare
+    Brep.fewSurfs (Brep.tabled s).1 && Brep.fewSurfs (Brep.tabled s.owned).1
+
+private def openUnionControls (u : OpenUnion) : Bool :=
+  let e : Refusal := { kind := .unclosed, why := u.reason }
+  let accepts := u.accepts u.left u.right u.first u.second
+  accepts (some e) && !accepts none && !accepts (some { e with why := e.why ++ "!" }) &&
+    !accepts (some { e with kind := .unsupported }) &&
+    !u.accepts u.right u.left u.second u.first (some e) &&
+    !u.accepts u.left u.right (b 0 0 0 1 1 1) u.second (some e)
 
 /-- `backToBack p q` is `true` when the two solids may touch back to back, that is, when a face of each lies on the
 same surface, facing opposite ways. -/
@@ -5867,6 +5924,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← ResizedTests.run say)
   failed := failed + (← RefusalTests.run say)
   failed := failed + (← TurnedTests.run say)
+  failed := failed + (← CrossHoleTests.run say)
   failed := failed + (← CrossedTests.run say)
   failed := failed + (← DressedTests.run say)
   failed := failed + (← SetbackTests.run say)
@@ -5901,6 +5959,10 @@ def main (args : List String) : IO UInt32 := do
   if files.size != cases.length then
     failed := failed + 1
     say s!"FAILED {files.size} files of cases, but {cases.length} in BrepBench.lean"
+  for u in openUnions do
+    unless openUnionControls u do
+      failed := failed + 1
+      say s!"FAILED controls for open union {u.index}"
   let mut state : UInt64 := 88172645463325252
   let mut held := 0
   let mut refused := 0
@@ -5914,6 +5976,16 @@ def main (args : List String) : IO UInt32 := do
       memoPairs := memoPairs.push (m, n, Task.spawn fun _ =>
         let (first, memo) := memoWrong { limit := 4096 } p
         first <|> (memoWrong memo (p ∪ q)).1)
+    if let some u := openUnions.find? (·.index == i) then
+      let error := refusalOf (p ∪ q).report
+      if u.accepts m n p q error then
+        refused := refused + 1
+        say s!"Recognized union {i}, {m}, {n}, no spatial filter, unclosed: {u.reason}"
+      else
+        failed := failed + 1
+        let got := error.map fun e => s!"{repr e.kind} {e.why}"
+        say s!"FAILED expected open union {i}, {m}, {n}: {got.getD "union succeeded"}"
+      continue
     pairs := pairs.push (m, n, Task.spawn fun _ => (do
       -- Each volume is checked against its bounds as well, since a part that is wrong in all alike would still add up.
       let v := fun (s : Solid) => do
@@ -5933,7 +6005,7 @@ def main (args : List String) : IO UInt32 := do
     | .ok true => held := held + 1
     | .ok false => failed := failed + 1; say s!"FAILED volumes or areas do not add up: {m}, {n}"
     | .error why =>
-      if known.any fun k => (why.why.splitOn k).length > 1 then refused := refused + 1
+      if !why.why.contains "a loop is open" && (known.any fun k => (why.why.splitOn k).length > 1) then refused := refused + 1
       else failed := failed + 1; say s!"FAILED {m}, {n}: {why}"
   say s!"{many} pairs: volumes and areas add up for {held}, {refused} refused as known{← took}"
   failed := failed + (← TightTests.run say threads)

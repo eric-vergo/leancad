@@ -659,6 +659,21 @@ def cells (surfs : List Surf) (rule : Rule) (work : Nat) (b : Box) (least : Nat 
   let found := (parts.map fun cell => Task.spawn fun _ => go deep rule.tree cell (work / 8 + 1, [])).map Task.get
   if found.any (·.1 = 0) then none else some (found.flatMap (·.2))
 
+/-- A crossing lies on both surfaces that define it. -/
+private def givenBy (g : Curve) (s : Surf) : Bool :=
+  match g with
+  | .crossed a b _ | .tubed a b _ => s == a || s == b
+  | _ => false
+
+/-- A crossing's boxes cover both roots, but a box where the radicand may be negative
+need not contain a point of either root. Only separation from the entire cover rules
+out another surface there. On a single parametrised arc each box meets the curve. -/
+private def mayHold (g : Curve) (boxes : List Box) (s : Surf) : Bool :=
+  let touches := fun (b : Box) => (s.poly b.ivs).hasZero
+  match g with
+  | .crossed .. | .tubed .. => givenBy g s || boxes.any touches
+  | _ => boxes.all touches
+
 /-- `edgesOf tab rooms rule g more reach` is the list of edges of the curve `g`, together with the vertices known
 only approximately, and the places where a surface meets the curve, whether or not a face changes there. The curve is also
 split where the surfaces `more` meet it, since two curves of one pair of surfaces can cross where no third surface passes.
@@ -689,7 +704,7 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let held := (all.getD []).filter fun b => reach.any (·.meets b)
   if all.isSome && held.isEmpty then return ([], [], [])
   let bearing : Option Nat := if parts.isEmpty then none else all.map fun all =>
-    let holding := surfs.zipIdx.foldl (fun n (s, i) => if all.all (touches s) then n ||| 1 <<< i else n) 0
+    let holding := surfs.zipIdx.foldl (fun n (s, i) => if mayHold g all s then n ||| 1 <<< i else n) 0
     parts.foldl (init := 0) fun n c =>
       let both := c.surfs &&& holding
       if both &&& (both - 1) != 0 && held.any fun b => (b.meet c.box).isSome then n ||| c.surfs else n
@@ -697,12 +712,13 @@ def edgesOf (tab : Table) (rooms : List (List Room)) (rule : Rule) (g : Curve) (
   let seen := (tab.zip rooms).zipIdx.filterMap fun (((s, l), rooms), i) =>
     if bearing.any fun n => !n.testBit i then none else
     let l := l.filterMap fun (a : Place) => if a.box.any past then none else own.meet a
-    if l.isEmpty || all.any fun all => !(held.any fun b => touches s b && rooms.any (·.meets b)) && !all.all (touches s) then none
+    if l.isEmpty || all.any fun all => !(held.any fun b => touches s b && rooms.any (·.meets b)) && !mayHold g all s then none
     else some (s, l, i)
   -- These are the surfaces the curve lies on, computed once.
-  let holders := Thunk.mk fun _ => surfs.filter fun t => (all.all fun all => all.all (touches t)) &&
+  let holders := Thunk.mk fun _ => surfs.filter fun t => (all.all fun boxes => mayHold g boxes t) &&
     (match g.meets t knots with | .ok none => true | _ => false) && (t matches .cone .. || knots.all fun (p, _) => ownSheet t p)
   let near := fun (s : Surf) (l : List Place) => do
+    if givenBy g s then return (none, false)
     match g.meetsTold s knots with
     | .ok m => return (m, false)
     | .error why =>
@@ -1220,7 +1236,7 @@ def shared (surfs : List Surf) (l : List Found) : Res (List Found) := do
       | _ => none
     let real := (all.getD []).filter fun b => opens.all fun (o, k) => decide ((0 : Rat) < ((b.ivs - V3.of o).dot (V3.of k) : Iv).lo)
     let holds := ((rivals.flatMap fun (_, i, j) => [i, j]).eraseDups.filter fun i => i = own.2.1 || i = own.2.2 ||
-      (surfs[i]?).any fun s => (all.all fun all => all.all fun b => (s.poly b.ivs).hasZero) &&
+      (surfs[i]?).any fun s => (all.all fun boxes => mayHold g boxes s) &&
         match g with
         | .traced _ => ownsNear s knots && Arc.liesOn s knots
         | _ => real.any (ownsBox s) && match g.meets s knots with | .ok none => true | _ => false)
