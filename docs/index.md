@@ -932,6 +932,10 @@ as formulas, and which the kernel computes exactly, belong here; the full bench 
   its own half comes out right, and with nothing between the halves the move to the other one is refused. `Tests/Edited.lean` lists the
   wrong case as "known to be wrong". After such a move, ask `Solid.holds` about the places where the hole was, where it should be, and in the
   walls on the same surfaces.
+* **A wrong solid that can be marked `exact`: a chamfer or round that takes from another part.** It can happen at a round rim with two
+  ends, as of a shaft with a flat; at the ball at a vertex, where three rounded edges meet, where two rounds meet, or where the ball
+  swings round an inner corner; and where a part that is joined to the solid stands close in front of one of the edge's two faces. Make
+  the change before that part is joined, and compare the volumes.
 * What is proved of all this is said under "What is proved": that the curves of `Along.lean` and `Tubed.lean` lie on both surfaces,
   that the integrals for those of `Along.lean` lie in their enclosures, and the bounds on volumes.
 
@@ -977,8 +981,8 @@ right (`Corner.between`):
   cross-section is taken. Past an end, exact arithmetic first looks for a place where these faces keep nothing more,
   and tests that up to there the recipe is what they keep, on whichever side of the other surfaces one is
   (`Solid.agrees`). Where that is not shown, all that the solid has in the region taken has to hang together with the edge
-  there (`Corner.ownOnly`): a piece of another body, as across a thin slot or loose in a hollow, is never cut, and the
-  change is refused with the place. A hollow that lies all within the region is no such piece: its faces enclose less than
+  there (`Corner.ownOnly`): a piece of another body, as across a thin slot or loose in a hollow, is not cut, and the
+  change is refused with the place, but for the cases that the known limits name. A hollow that lies all within the region is no such piece: its faces enclose less than
   nothing. Where that is not told, the change is refused. And the kernel builds the boundary of what the solid has in the cross-section
   past the end (`standsPast`). If all of that joins on at the end, it is taken; if none does, nothing is; and if only
   a part does, or it does not end within a few widths of the cross-section, the chamfer or round is refused. An end
