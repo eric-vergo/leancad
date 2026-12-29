@@ -4,6 +4,7 @@ import LeanKernel.Alg
 import LeanKernel.Checked
 import Tests.Account
 import Tests.CrossHole
+import Tests.StepVolume
 import Tests.Copies
 import Tests.Kernel
 import Tests.Names
@@ -4549,7 +4550,7 @@ def fileChangeFaults : List String :=
     | .ok b => match Step.fileChecked name [b] change change with
       | .ok _ => [s!"{why}: the file is written"]
       | .error e => if e.kind == .contradicted && e.operation == some "step" then [] else [s!"{why}: {e.why}"]) ++
-  says "crossed-bars" "checked against its solid within 1.E-7'" (brep "crossed-bars") ++
+  says "crossed-bars" "compared with its boundary within 1.E-7'" (brep "crossed-bars") ++
   says "a lemon" "not checked: whether an edge is on its torus" (((fileSolids.find? (·.name == "lemon")).elim (throw "no such solid") (·.solid)).bind Brep.make)
 
 /-- The numbers of the entities that a line of a STEP file refers to, each after its `#`. -/
@@ -5925,6 +5926,7 @@ def main (args : List String) : IO UInt32 := do
   failed := failed + (← RefusalTests.run say)
   failed := failed + (← TurnedTests.run say)
   failed := failed + (← CrossHoleTests.run say)
+  failed := failed + (← StepVolumeTests.run say)
   failed := failed + (← CrossedTests.run say)
   failed := failed + (← DressedTests.run say)
   failed := failed + (← SetbackTests.run say)

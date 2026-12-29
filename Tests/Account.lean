@@ -71,6 +71,12 @@ def approximateWrong (name : String) : Option String :=
 /-- The checks of single functions. -/
 def checks : List (String × Bool) :=
   let unit := block (vec 0 0 0) (vec 1 1 1)
+  let sameFile := fun (recipe boundary description : String) =>
+    let a := recipe.splitOn "\n"
+    let b := boundary.splitOn "\n"
+    a[2]? == some s!"FILE_DESCRIPTION(('{description}'),'2;1');" &&
+      b[2]? == some "FILE_DESCRIPTION(('compared with its boundary within 1.E-7'),'2;1');" &&
+      a.eraseIdx 2 == b.eraseIdx 2
   let known := fun (mark : Exactness) => (⟨.ok (1, some 6), some [("plane", 6)], 12, 8, mark⟩ : Account)
   let around := fun (lo hi : Rat) => (⟨lo, hi, true, 1⟩ : Tight.Answer)
   let kind := fun (a : Res Account) => match a with | .error why => some why.kind | .ok _ => none
@@ -90,12 +96,14 @@ def checks : List (String × Bool) :=
    ("a boundary that does not close has no account", match Brep.make unit with
       | .ok b => kind ({ b with edges := b.edges.drop 1 } : Brep).account == some .unclosed
       | .error _ => false),
-   ("one boundary gives the account and the file that the recipe gives", ([tube ∩ halfSpace (vec 1 0 0) 4, unit] : List Solid).all fun s =>
+   ("one boundary gives the same account and geometry with its own description",
+     [(upTo 4, "not checked: volume not confirmed from the recipe"),
+      (unit, "checked against its solid within 1.E-7")].all fun (s, description) =>
       match Brep.make s, s.account few, s.step "part" with
       | .ok b, .ok (a, w), .ok file => (b.accountOf s few).toOption.any (fun (a', w') =>
           toString (repr a'.faces) == toString (repr a.faces) && (a'.edges, a'.vertices, a'.exactness) == (a.edges, a.vertices, a.exactness) &&
             w'.toOption.map (·.told) == w.toOption.map (·.told) && w.toOption.isSome) &&
-          (b.step "part").toOption == some file
+          (b.step "part").toOption.any (fun t => sameFile file t description)
       | _, _, _ => false),
    ("a refused part has no account", (Solid.refused { kind := .invalid, why := "no" }).account.toOption.isNone)]
 

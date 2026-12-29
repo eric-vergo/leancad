@@ -1491,7 +1491,18 @@ The kernel refuses:
   (to and fro within about six times the accuracy along an edge is not seen), that a surface which ends somewhere
   covers its face once (`LeanKernel.Extent`), and that a seam is where the surface is cut open. The lines before the
   entities, with the units and the accuracy, are compared as text (`Reread.wrapped`). The file's description says to
-  what accuracy it was checked, as "checked against its solid within 1.E-7", or "not checked:" with what was not decided: so it is for
+  what accuracy it was checked. With just a boundary, `Brep.step` says "compared with its boundary within 1.E-7"
+  when the comparison succeeds. Each input must give a closed boundary and at least one body.
+  With a recipe, `Solid.step` and `Solid.steps` can say "checked against its solid within 1.E-7".
+  The tolerance describes the geometry. To say that a file was checked against its solid,
+  the writer must also confirm a positive volume within the recipe bounds for every body
+  and a nonnegative area whenever the report gives one. A wide interval may contain a
+  wrong value. A missing closed form for an otherwise valid face, an undecided comparison,
+  or bounds refused as unsupported or undecided can leave the volume unconfirmed. Other
+  bounds errors refuse the file. A proven negative volume or area refuses it even without
+  bounds. The writer also refuses a volume shown to lie outside the bounds. A gap in the
+  geometric comparison can appear in the description ahead of the volume warning.
+  Other open questions are named after "not checked:" too. This happens for
   rounded plates, the round and the slope along an ellipse, and edges that run to where a surface comes to a point on
   its axis. It compares which holes belong to one face and which hollows to one body too, and leaves that open for
   several loops on a torus that reaches its axis or on a surface turned from a conic that does (`Unrolled.of`). The
@@ -1520,7 +1531,7 @@ The kernel refuses:
   the check comes to the limit of its work (`Reread.patient`): so it is for a bent reducer drilled across. All of this is
   tested, not proved.
   The file of a loft alone, straight or smooth, is compared with the loft (`Reread.lofted`), tilted outlines included.
-  Its description then says "checked against the loft whose numbers the kernel holds within 1.E-7". That loft is the one of
+  Its description then says "compared with the loft whose numbers the kernel holds within 1.E-7". That loft is the one of
   which the volume is told: the numbers of its lines and arcs are enclosures of the given ones, rounded to
   120 bits, and its skin joins equal shares of the pieces that the matching made. Each surface is within the
   stated accuracy of that skin or that flat end from end to end, as are the edges, point for point (`Loft.follows`,

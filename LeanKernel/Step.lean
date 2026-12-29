@@ -1,3 +1,5 @@
+import LeanKernel.Checked
+import LeanKernel.Tight
 import LeanKernel.Ops
 import LeanKernel.Fit
 import LeanKernel.Reread
@@ -1723,12 +1725,14 @@ def entities (name : String) (body : W (List Nat)) : Res (String × Reread.Ledge
   let (_, s) ← all.run {}
   return (s.text, s.book)
 
-/-- `checked name body` is what `body` writes, as a complete STEP file, and what its check against the solids gave
-(`Reread.check`), or against a loft (`Reread.lofted`). The text is read back for it, and refused if it is not one of these solids. What the
-check does not show is in the file's description, after "not checked". Of a body whose surfaces have no equations it is only looked at whether its edges fit
-(`Reread.fits`), and the description says no more than that.
-`alter` changes the entities before they are read, and `alterHead` the lines before them, which is for tests of the check. -/
-def checked (name : String) (body : W (List Nat)) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := do
+/-- What the writer may say beyond the comparison with the boundary. -/
+private inductive Evidence where
+  | boundary
+  | missing
+  | confirmed
+
+private def writeChecked (evidence : Evidence) (name : String) (body : W (List Nat))
+    (alter alterHead : String → String) : Res (String × Reread.Verdict) := do
   let name := quoted name
   let (data, book) ← entities name body
   let data := alter data
@@ -1739,8 +1743,12 @@ def checked (name : String) (body : W (List Nat)) (alter alterHead : String → 
     | none, some sewn => Reread.fits first data sewn
     | none, none => Reread.check first data book
   let within := "1.E" ++ toString (-v.places)
-  let what := if lofted.any (·.left.isEmpty) then "the loft whose numbers the kernel holds" else "its solid"
-  let about := if v.left.isEmpty then s!"checked against {what} within {within}"
+  let about := if v.left.isEmpty then
+      if lofted.any (·.left.isEmpty) then s!"compared with the loft whose numbers the kernel holds within {within}"
+      else match evidence with
+        | .boundary => s!"compared with its boundary within {within}"
+        | .missing => "not checked: volume not confirmed from the recipe"
+        | .confirmed => s!"checked against its solid within {within}"
     else if v.fitted then s!"written, its edges fit within {within}; the surfaces are not compared"
     else "not checked: " ++ String.intercalate ", " v.left
   let text := alterHead (head name about within) ++ data ++ "ENDSEC;\nEND-ISO-10303-21;\n"
@@ -1748,15 +1756,76 @@ def checked (name : String) (body : W (List Nat)) (alter alterHead : String → 
     refuse .contradicted "the file written is not read back: a line before its first entity"
   return (text, v)
 
+/-- `checked name body` is what `body` writes, as a complete STEP file, and what its check against the solids gave
+(`Reread.check`), or against a loft (`Reread.lofted`). The text is read back for it, and refused if it is not one of these solids. What the
+check does not show is in the file's description, after "not checked". Of a body whose surfaces have no equations it is only looked at whether its edges fit
+(`Reread.fits`), and the description says no more than that.
+`alter` changes the entities before they are read, and `alterHead` the lines before them, which is for tests of the check. -/
+def checked (name : String) (body : W (List Nat)) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := do
+  writeChecked .boundary name body alter alterHead
+
 /-- `wrap name body` wraps what `body` writes in a complete STEP file. -/
 def wrap (name : String) (body : W (List Nat)) : Res String := do return (← checked name body).1
 
+/-- Only an unsupported measure can leave a boundary without a report. In that case
+check the other faces too, since the first unsupported face stops the measurement. -/
+private def boundaryReport (b : Brep) : Res (Option Report) := do
+  if b.edges.isEmpty && b.whole.isEmpty then refuse .invalid "nothing is left of it: the solid has no volume, so there is no body to write"
+  match b.measure with
+  | .ok r => return some r
+  | .error why =>
+    if why.kind != .unsupported then .error why
+    for f in ← b.faces do
+      if let .error e := f.bounded then
+        if e.kind != .unsupported then .error e
+    return none
+
+private def writeBodies (evidence : Evidence) (name : String) (l : List Brep)
+    (alter alterHead : String → String) : Res (String × Reread.Verdict) := Res.during "step" do
+  if l.any (!·.closed) then refuse .unclosed "an edge without a face on each side, so the boundary does not close"
+  if l.isEmpty then refuse .invalid "nothing is left of it: the solid has no volume, so there is no body to write"
+  if let .boundary := evidence then
+    for b in l do
+      if let some r ← boundaryReport b then
+        discard <| r.checked none
+  writeChecked evidence name (alter := alter) (alterHead := alterHead) do
+    let mut ids := []
+    for b in l do
+      modify ({ · with points := [] })
+      let made ← body b
+      if made.isEmpty then refuse .invalid "the boundary gave no solid to write"
+      ids := made :: ids
+    return ids.reverse.flatten
+
 /-- Bodies in one file, where no two share an edge or a vertex, and what the check of the file gave. `alter` and `alterHead` are
 as for `checked`. -/
-def fileChecked (name : String) (l : List Brep) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) := Res.during "step" do
-  if l.any (!·.closed) then refuse .unclosed "an edge without a face on each side, so the boundary does not close"
-  if l.all fun b => b.edges.isEmpty && b.whole.isEmpty then refuse .invalid "nothing is left of it: the solid has no volume, so there is no body to write"
-  checked name (alter := alter) (alterHead := alterHead) do return (← l.mapM fun b => do modify ({ · with points := [] }); body b).flatten
+def fileChecked (name : String) (l : List Brep) (alter alterHead : String → String := id) : Res (String × Reread.Verdict) :=
+  writeBodies .boundary name l alter alterHead
+
+/-- Check signs even without bounds. An interval can confirm containment without
+being narrow. The tolerance in the description belongs to the geometry alone. -/
+def volumeAgrees (report : Option Report) (bounds : Res Tight.Answer) : Res Bool := do
+  if let some r := report then
+    if let .error _ := bounds then discard <| r.checked none
+  let interval ← match bounds with
+    | .ok w => pure (some (w.lo, w.hi))
+    | .error why => if why.kind == .undecided || why.kind == .unsupported then pure none else .error why
+  let some r := report | return false
+  if interval.isNone then return false
+  let result ← r.checked interval
+  return (result matches .between ..) && r.volume.against r.volume.enclose 0 == some 1 &&
+    r.area.all (fun a => (a.against a.enclose 0).any (· ≥ 0))
+
+/-- Compare the report of this boundary with bounds obtained from its recipe. -/
+def volumeConfirmed (s : Solid) (b : Brep) : Res Bool := do
+  volumeAgrees (← boundaryReport b) s.volumeWithin
+
+/-- Make each boundary once. Check every body, including those after a missing report. -/
+def ofRecipes (name : String) (l : List Solid) : Res String := do
+  let bodies ← l.mapM Brep.make
+  let checks ← (l.zip bodies).mapM fun (s, b) => volumeConfirmed s b
+  let evidence := if checks.all id then Evidence.confirmed else Evidence.missing
+  return (← writeBodies evidence name bodies id id).1
 
 /-- Bodies in one file, where no two share an edge or a vertex. -/
 def file (name : String) (l : List Brep) : Res String := do return (← fileChecked name l).1
@@ -1765,9 +1834,9 @@ end LeanKernel.Step
 
 /-- Solids as a STEP file, each as its own body, as `Solid.unite` leaves them. -/
 def LeanKernel.Solid.steps (l : List LeanKernel.Solid) (name : String) : LeanKernel.Res String := Res.during "steps" do
-  LeanKernel.Step.file name (← l.mapM Brep.make)
+  LeanKernel.Step.ofRecipes name l
 
-/-- The boundary `b` of one solid as a STEP file: what `Solid.step` writes for a recipe with that boundary. -/
+/-- The boundary `b` as a STEP file. Without the recipe only the boundary is compared. -/
 def LeanKernel.Brep.step (b : LeanKernel.Brep) (name : String) : LeanKernel.Res String :=
   LeanKernel.Step.file name [b]
 

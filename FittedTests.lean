@@ -7,7 +7,7 @@ import Tests.LoftBuilt
 
 The file of a bent pipe or an ellipsoid says that its edges fit, and that its surfaces are not compared
 (`Reread.fits`). We test that it does so where that is right, and that no file does which was changed so that an edge
-leaves a surface beside it, or runs between other faces. The file of a loft says that it is checked against the loft
+leaves a surface beside it, or runs between other faces. The file of a loft says that it is compared with the loft
 (`Reread.lofted`), and does not where anything in it was changed, or where it is the file of another loft.
 
 ## Tags
@@ -126,7 +126,7 @@ def saidOf (t : Loft) (other : Loft := t) (alter : String → String := id) : St
   | .error why => s!"refused: {why}"
 
 /-- Whether that is that it was compared with the loft, to the accuracy that is in the file. -/
-def toldChecked (told : String) : Bool := told.startsWith "checked against the loft whose numbers the kernel holds within 1.E-"
+def toldCompared (told : String) : Bool := told.startsWith "compared with the loft whose numbers the kernel holds within 1.E-"
 
 /-- A cone to a circle about its axis, of which the kernel has six pieces, and the file one face. -/
 def capped : Res Loft := straight [.point 0 0 0, (Outline.circle 6 12).moved 1 2, .regular 6 9 25] .byDirection
@@ -230,21 +230,21 @@ def runLofts (say : String → IO Unit) : IO Nat := do
   let mut failed := 0
   for (name, t) in lofts do
     let told := match t with | .ok t => saidOf t | .error why => why.why
-    if !toldChecked told then failed := failed + 1; say s!"FAILED {name}: {told}"
+    if !toldCompared told then failed := failed + 1; say s!"FAILED {name}: {told}"
   for (name, t, change) in loftChanges do
     match t with
     | .error why => failed := failed + 1; say s!"FAILED {name}: {why.why}"
     | .ok t =>
       let own := match t.written.bind fun b => (Step.entities "loft" b).mapError (·.why) with | .ok (data, _) => data | .error _ => ""
       if change own == own then failed := failed + 1; say s!"FAILED {name}: nothing is changed"
-      if toldChecked (saidOf t (alter := change)) then failed := failed + 1; say s!"FAILED {name}: taken for the loft"
+      if toldCompared (saidOf t (alter := change)) then failed := failed + 1; say s!"FAILED {name}: taken for the loft"
   for (own, name, others) in [(LoftTests.neck, "a neck", otherNecks), (elbow 45, "an elbow", otherElbows)] do
     match own with
     | .error why => failed := failed + 1; say s!"FAILED {name}: {why.why}"
     | .ok own => for (other, t) in others do
         match t with
         | .error why => failed := failed + 1; say s!"FAILED {other}: {why.why}"
-        | .ok t => if toldChecked (saidOf own (other := t)) then failed := failed + 1; say s!"FAILED {name} taken for a loft with {other}"
+        | .ok t => if toldCompared (saidOf own (other := t)) then failed := failed + 1; say s!"FAILED {name} taken for a loft with {other}"
   say s!"{lofts.length + loftChanges.length + otherNecks.length + otherElbows.length} checks of what the files of lofts say"
   return failed
 
