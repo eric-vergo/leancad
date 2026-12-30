@@ -233,17 +233,15 @@ theorem addedNames_holds : addedNames := by
   refine ⟨?_, withBody_ok nd s f⟩
   intro c h
   simp only [Bodies.beside] at h
-  split at h
-  · cases h
+  obtain ⟨y, hy, h⟩ := bound h
   split at h
   · cases h
   rename_i fresh
   cases h
   refine appending nd rfl ?_
-  have free : f ∉ b.names := by
-    intro m
-    exact fresh (by simp [m])
-  cases x <;> exact free
+  rw [(anyBody_holds _ _ _ hy).1]
+  intro m
+  exact fresh (by simp [m])
 
 private theorem met_ok (b : Bodies) (s : Solid) (l : List String)
     (act : Body → Solid.Seen × Exactness → Res Body) : namedResult (b.met s l act) := by
