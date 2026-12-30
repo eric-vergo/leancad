@@ -1,3 +1,4 @@
+import Proofs.BodyNaming
 import LeanKernel.ApproxFeature
 import LeanKernel.Several
 import Mathlib.Data.List.Forall2
@@ -39,11 +40,11 @@ namespace Spec
 
 /-- A split gives in the place of each body, in order, either that body or its two halves on either side of one solid, marked no more
 exact than some `k` (`Body.marked`). That solid is what the cutter gives for some box, but for the names in it, and the kernel accepts
-it. -/
+it. A generated name may gain underscores to keep it distinct. -/
 def splitBodies : Prop := ∀ (b t : Bodies) (tool : Cutter) (only : List String) (f : String),
   b.split tool only f = .ok t →
     ∃ (box : Option Box) (c₀ c : Solid) (l : List (List Body)), tool.solidFor box = .ok c₀ ∧ c₀.no = none ∧ c.bare = c₀.bare ∧
-      t.list = l.flatten ∧ List.Forall₂ (fun x m => ∃ k, m = [x.marked k] ∨ m = (x.halves c f).map (·.marked k)) b.list l
+      t.list = Bodies.cutList b.names l ∧ List.Forall₂ (fun x m => ∃ k, m = [x.marked k] ∨ m = (x.halves c f).map (·.marked k)) b.list l
 
 /-- A split of a solid gives its two halves on either side of what the cutter gives, or the solid, marked no more exact than some
 `k`. -/
@@ -86,7 +87,8 @@ def cutBody : Prop := ∀ (x : Body) (tool : Solid) (carried : List Carried) (f 
 
 /-- A split of the bodies that are named gives in the place of each of them its two halves, and leaves the others. -/
 def splitAsBodies : Prop := ∀ (b : Bodies) (c : Solid) (f : String) (l : List String),
-  (b.splitAs c f l).list = (b.list.map fun x => if x.name ∈ l then x.halves c f else [x]).flatten
+  (b.splitAs c f l).list = Bodies.cutList b.names
+    (b.list.map fun x => if x.name ∈ l then x.halves c f else [x])
 
 /-- Names of faces that a feature gives to bodies leave each body its name and its shape. -/
 def calledBodies : Prop := ∀ (b t : Bodies) (f : String), instNamedBodies.called f b = .ok t →
@@ -183,22 +185,32 @@ private theorem sound_eq_ok {s t : Solid} {n : String} : s.sound n = .ok t ↔ s
   | none => simp only [Except.ok.injEq, true_and]; exact eq_comm
 
 theorem Spec.splitBodies_holds : Spec.splitBodies := fun b t tool only f h => by
-  simp only [Bodies.split, Res.during_eq_ok] at h
-  obtain ⟨_, _, h₁⟩ := bind_eq_ok.1 h
+  unfold Bodies.split at h
+  obtain ⟨⟨d, flags⟩, hs, h⟩ := bind_eq_ok.1 h
+  cases h
+  unfold Bodies.splitStep at hs
+  obtain ⟨_, _, h₁⟩ := bind_eq_ok.1 hs
+  simp only [Bodies.splitMask, Res.during_eq_ok, List.length_map, ne_eq, not_true_eq_false,
+    ite_false, Bodies.zip_choices, List.map_map, Function.comp_def] at h₁
   obtain ⟨c, hc, h₂⟩ := bind_eq_ok.1 h₁
   split at h₂
   · cases h₂
   rename_i hn
   obtain ⟨l, hl, h₄⟩ := bind_eq_ok.1 h₂
   refine ⟨_, c, b.knife c f, l, hc, Option.eq_none_iff_forall_ne_some.2 hn, b.bare_knife c f, ?_,
-    (List.forall₂_map_left_iff.1 (List.forall₂_map_left_iff.1 (mapM_forall₂ hl))).imp fun x m hx => ?_⟩
+    (List.forall₂_map_left_iff.1 (mapM_forall₂ hl)).imp fun x m hx => ?_⟩
   · split at h₄
     · cases h₄
     · cases h₄; rfl
   · simp only [id_eq] at hx
-    split at hx
-    · cases hx; exact ⟨.exact, .inl rfl⟩
-    · replace hx : (x.cut (b.knife c f) _ f).map _ = .ok m := hx
+    cases choice : (if only.isEmpty then x.shown.isNone else only.contains x.name) with
+    | false =>
+      rw [choice] at hx
+      cases hx
+      exact ⟨.exact, .inl rfl⟩
+    | true =>
+      rw [choice] at hx
+      replace hx : (x.cut (b.knife c f) _ f).map _ = .ok m := hx
       cases e : x.cut (b.knife c f) (tool.carried _) f with
       | error _ => rw [e] at hx; cases hx
       | ok l =>
@@ -213,8 +225,14 @@ theorem Spec.solidSplitBodies_holds : Spec.solidSplitBodies := fun s t tool f h 
   | cons h1 h2 =>
     cases h2
     refine ⟨box, c₀, c, h₀, hn, hc, ?_⟩
-    rw [ht]
-    exact h1.imp fun _ => Or.imp (fun e => by simp [e]) fun e => by simp [e]
+    rw [ht, Bodies.cutList_eq]
+    · exact h1.imp fun _ => Or.imp (fun e => by simp [e]) fun e => by simp [e]
+    · obtain ⟨k, rfl | rfl⟩ := h1
+      · simp
+      · simp only [List.flatten_cons, List.flatten_nil, List.append_nil, List.map_map]
+        have e : Body.name ∘ (·.marked k) = Body.name := funext fun x => (Spec.markedBody_holds x k).1
+        rw [e]
+        exact Bodies.halves_nodup ..
 
 theorem Spec.onEachBodies_holds : Spec.onEachBodies := fun b t l change h => by
   simp only [Bodies.onEach] at h
@@ -252,7 +270,7 @@ theorem Spec.noBody_holds : Spec.noBody := rfl
 theorem Spec.halvesOf_holds : Spec.halvesOf := fun _ _ _ => rfl
 
 theorem Spec.splitAsBodies_holds : Spec.splitAsBodies := fun b c f l => by
-  simp only [Bodies.splitAs, List.flatMap, List.contains_iff_mem]
+  simp only [Bodies.splitAs, List.contains_iff_mem]
 
 theorem Spec.oneBody_holds : Spec.oneBody := fun _ _ => rfl
 

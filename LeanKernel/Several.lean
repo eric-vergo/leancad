@@ -15,6 +15,12 @@ A split of the body `b` by the feature `f` gives the bodies `b.f.inside` and `b.
 `f.inside` and `f.outside` where a part of one body is split. A body that the tool misses keeps its name. An operation says
 which bodies it changes, and the others go on as they are, with what was worked out about them.
 
+If a generated name is already in use, the body that keeps its name takes priority.
+Otherwise the first body in order takes the name. Add the fewest underscores needed
+to each later request, avoiding all original names, all proposed names and the names
+already assigned. Thus a new half can be `stock.cut.inside_` while the existing
+`stock.cut.inside` still names the same body.
+
 A body can be approximate: a thread, a pipe or a smooth outline, or a solid joined to one (`Body.ofBuilt`). It stands beside
 the others in the part, and no operation changes it.
 
@@ -121,6 +127,53 @@ namespace Bodies
 /-- The names of the bodies, in order. -/
 def names (b : Bodies) : List String := b.list.map (·.name)
 
+/-- Append the fewest positive number of underscores that makes a name free.
+There are more candidates than occupied names. -/
+def unused (taken : List String) (n : String) : String :=
+  let suffix := fun i => n ++ String.ofList (List.replicate (i + 1) '_')
+  ((List.range (taken.length + 1)).find? (fun i => !taken.contains (suffix i))).map
+    suffix |>.getD n
+
+/-- Assign names in order. The names already used include those of all bodies
+that stay. Every proposed name is reserved, even one not reached yet. -/
+def issue (reserved used : List String) : List (String × Bool) → List String
+  | [] => []
+  | (n, made) :: rest =>
+    let t := if made && used.contains n then unused (reserved ++ used) n else n
+    t :: issue reserved (t :: used) rest
+
+/-- The names that bodies keep. A true flag denotes a new name. -/
+def held (l : List (String × Bool)) : List String :=
+  (l.filter fun p => !p.2).map Prod.fst
+
+/-- The names given to a list of bodies. Existing bodies come first in a tie,
+then the first new body, in the order of the part. Only a conflicting generated
+name takes a suffix. -/
+def issued (old : List String) (l : List (String × Bool)) : List String :=
+  let names := l.map Prod.fst
+  if names.Nodup then names else issue (old ++ names) (held l) l
+
+/-- Tag the proposed name with whether it is new. -/
+def request (p : Body × Bool) : String × Bool := (p.1.name, p.2)
+
+/-- Give the generated bodies distinct names without touching their recipes. -/
+def resolve (old : List String) (l : List (Body × Bool)) : List (Body × Bool) :=
+  l.zipWith (fun x n => ({ x.1 with name := n }, x.2)) (issued old (l.map request))
+
+/-- A single body left by a split keeps its name. A pair is new. -/
+def tagCut (g : List Body) : List (Body × Bool) :=
+  g.map fun x => (x, g.length != 1)
+
+/-- Preserve the order of the split and settle the names of all the halves at once. -/
+def cutList (old : List String) (groups : List (List Body)) : List Body :=
+  (resolve old (groups.flatMap tagCut)).map Prod.fst
+
+/-- Assign names to copies and to the final pieces of a sequence of cuts.
+If two requests to keep an old name conflict, treat all requests as new. -/
+def distinguish (old : List String) (l : List (Body × Bool)) : List (Body × Bool) :=
+  resolve old (if ((l.filter fun p => !p.2).map (·.1.name)).Nodup then l
+    else l.map fun p => (p.1, true))
+
 /-- `b.refuseUnknown l` refuses where a name of `l` is not that of one body of `b`. -/
 def refuseUnknown (b : Bodies) (l : List String) : Res Unit := do
   for t in l do
@@ -171,7 +224,7 @@ def _root_.LeanKernel.Body.halves (x : Body) (tool : Solid) (f : String) : List 
 built for it, so that Lean's kernel can work out what the bodies are. That `tool` goes through each of them is not looked
 at. -/
 def splitAs (b : Bodies) (tool : Solid) (f : String) (through : List String) : Bodies :=
-  ⟨b.list.flatMap fun x => if through.contains x.name then x.halves tool f else [x]⟩
+  ⟨cutList b.names (b.list.map fun x => if through.contains x.name then x.halves tool f else [x])⟩
 
 /-- `x.isEmpty` is whether the body `x` has no point inside: its boundary has no face. -/
 def _root_.LeanKernel.Body.isEmpty (x : Body) : Res Bool := do
@@ -248,13 +301,12 @@ def _root_.LeanKernel.Body.cutMark (x : Body) (tool : Solid) (carried : List Car
 def _root_.LeanKernel.Body.marked (x : Body) (m : Exactness) : Body :=
   if m == .exact then x else .of x.name (x.solid.withMark m)
 
-/-- `b.split tool only` splits the bodies of `b` that `only` names, or all of them where it names none, by `tool`. A body
-that is wholly on one side of it stays as it is and keeps its name. It is refused where `tool` goes through none, or has a
-refused part. What it gives of a body is no more exact than what decides on which side the body is: the boundaries that are asked, or the
-recipes that boxes are asked about, unless these are rounded only and far apart (`Body.cutMark`). -/
-def split (b : Bodies) (tool : Cutter) (only : List String := [])
-    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := Res.during "split" do
-  b.refuseUnknown only
+/-- Split by position. The selection has one flag per input body.
+Each output flag records whether that input gave a pair, inside then outside,
+or a singleton. The groups determine both the flags and the body order. -/
+def splitMask (b : Bodies) (tool : Cutter) (take : List Bool) (name : String) :
+    Res (Bodies × List Bool) := Res.during "split" do
+  if take.length ≠ b.list.length then refuse .invalid "the selection needs one flag per body"
   -- A body that is no exact solid has no box, and is split only where it is named, and then refused.
   let box := ((b.list.filter (·.shown.isNone)).mapM Body.box?).bind Solid.joinBoxes
   let solid ← tool.solidFor box
@@ -263,14 +315,30 @@ def split (b : Bodies) (tool : Cutter) (only : List String := [])
   let carried := tool.carried box
   -- The surfaces of the tool can depend on the box of all the bodies.
   let bound := (b.list.filter (·.shown.isNone)).foldl (fun m y => m.min y.boundMark) Exactness.exact
-  let tried := b.list.map fun x =>
-    if only.isEmpty && x.shown.isSome || !only.isEmpty && !only.contains x.name then .pure (.ok [x])
+  let tried := (b.list.zip take).map fun (x, chosen) =>
+    if !chosen then .pure (.ok [x])
     else Task.spawn fun _ => (x.cut solid carried name).map fun l =>
       let mark := bound.min (x.cutMark solid carried (if l.length = 1 then x.halves solid name else l))
       l.map (·.marked mark)
   let l ← (tried.map Task.get).mapM id
   if l.all (·.length = 1) then refuse .invalid "the tool goes through no body"
-  return ⟨l.flatten⟩
+  return (⟨cutList b.names l⟩, l.map (·.length != 1))
+
+/-- Check the named selection and give the positional worker a flag for each body.
+By default only the bodies without a separate display shape are selected. -/
+def splitStep (b : Bodies) (tool : Cutter) (only : List String) (name : String) :
+    Res (Bodies × List Bool) := do
+  Res.during "split" (b.refuseUnknown only)
+  b.splitMask tool (b.list.map fun x =>
+    if only.isEmpty then x.shown.isNone else only.contains x.name) name
+
+/-- `b.split tool only` splits the bodies of `b` that `only` names, or all of them where it names none, by `tool`. A body
+that is wholly on one side of it stays as it is and keeps its name. It is refused where `tool` goes through none, or has a
+refused part. What it gives of a body is no more exact than what decides on which side the body is: the boundaries that are asked, or the
+recipes that boxes are asked about, unless these are rounded only and far apart (`Body.cutMark`). -/
+def split (b : Bodies) (tool : Cutter) (only : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) : Res Bodies := do
+  return (← b.splitStep tool only name).1
 
 end Bodies
 

@@ -1,5 +1,6 @@
 import Lean
 import Proofs.Bodies
+import Proofs.BodyNames
 import Proofs.Copies
 import Proofs.Joining
 import Proofs.Marks
@@ -83,6 +84,11 @@ def steps : List (Name × Name) := [
 /-- The functions that read a boundary only to choose, or keep it beside the recipe it is of, and put nothing of it into a
 recipe, or hand a solid on to a function above, each with the theorem that says what recipes they give. -/
 def choosing : List (Name × Name) := [
+  (``Bodies.resolve, ``Spec.resolveRecipes_holds),
+  (``Bodies.distinguish, ``Spec.distinguishRecipes_holds),
+  (``Bodies.cutList, ``Spec.cutListRecipes_holds),
+  (``Bodies.splitMask, ``Spec.splitMaskRuns_holds),
+  (``Bodies.splitStep, ``Spec.splitStepRuns_holds),
   (``Bodies.split, ``Spec.splitBodies_holds), (``Solid.split, ``Spec.solidSplitBodies_holds),
   (``Bodies.onEach, ``Spec.onEachBodies_holds), (``Bodies.on, ``Spec.onBodies_holds),
   (``Bodies.splitAs, ``Spec.splitAsBodies_holds), (``Body.cut, ``Spec.cutBody_holds),

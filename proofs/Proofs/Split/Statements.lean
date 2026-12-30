@@ -1,4 +1,5 @@
 import LeanKernel.Parting
+import Mathlib.Data.List.Forall2
 import Proofs.Meaning
 
 /-!
@@ -111,14 +112,64 @@ def splitMissed : Prop := ∀ s t : Solid, t.Tame →
 of the part that is to be split stays, or is replaced by its two halves. It is replaced just when the
 kernel finds that it is not on one side of the tool (`Body.isWhole`). What is there then is marked no more exact than what decided this:
 the box of the bodies, and what tells on which side of the tool `x` is (`Body.cutMark`). A body that is not to be split stays the same
-value: where no body is named, one that is no exact solid. -/
+value: where no body is named, one that is no exact solid. Generated names are settled together. -/
 def splitRuns : Prop := ∀ (b c : Bodies) (tool : Cutter) (only : List String) (name : String),
   b.split tool only name = .ok c → ∃ box t, tool.solidFor box = .ok t ∧ t.no = none ∧
-    c.list = b.list.flatMap fun x =>
+    c.list = Bodies.cutList b.names (b.list.map fun x =>
       if (if only.isEmpty then x.shown.isNone else only.contains x.name) then
         (if x.isWhole (b.knife t name) name matches .ok false then x.halves (b.knife t name) name else [x]).map
           (·.marked (b.bound.min (x.cutMark (b.knife t name) (tool.carried box) (x.halves (b.knife t name) name))))
-      else [x]
+      else [x])
+
+/-- A step records one flag per input. A true flag accounts for the inside
+then the outside of that very body. A false flag accounts for one body,
+unchanged where it was outside the selection. Names are settled afterwards. -/
+def tracksChildren (step : Bodies → Cutter → List String → String → Res (Bodies × List Bool)) :
+    Prop :=
+  ∀ (b d : Bodies) (tool : Cutter) (only : List String) (f : String) (flags : List Bool),
+    step b tool only f = .ok (d, flags) →
+    ∃ (box : Option Box) (t : Solid) (gs : List (List Body)),
+      tool.solidFor box = .ok t ∧ t.no = none ∧
+      d.list = Bodies.cutList b.names gs ∧ flags = gs.map (·.length != 1) ∧
+      List.Forall₂ (fun x g =>
+        if (if only.isEmpty then x.shown.isNone else only.contains x.name) then
+          ∃ k, g = [x.marked k] ∨ g = (x.halves (b.knife t f) f).map (·.marked k)
+        else g = [x]) b.list gs
+
+/-- The named operation records the children of its inputs in order. -/
+def splitStepRuns : Prop := tracksChildren Bodies.splitStep
+
+/-- Each selected slot either misses and stays one body, or gives the inside
+and outside of its own body. An unselected slot passes through untouched.
+The flags describe the groups consumed by the actual naming pass. -/
+def positions (step : Bodies → Cutter → List Bool → String → Res (Bodies × List Bool)) :
+    Prop :=
+  ∀ (b d : Bodies) (tool : Cutter) (take : List Bool) (f : String) (flags : List Bool),
+    step b tool take f = .ok (d, flags) →
+    take.length = b.list.length ∧
+    ∃ (box : Option Box) (t : Solid) (gs : List (List Body)),
+      box = ((b.list.filter (·.shown.isNone)).mapM Body.box?).bind Solid.joinBoxes ∧
+      tool.solidFor box = .ok t ∧ t.no = none ∧
+      d.list = Bodies.cutList b.names gs ∧ flags = gs.map (·.length != 1) ∧
+      List.Forall₂ (fun (p : Body × Bool) g =>
+        let x := p.1
+        if p.2 then
+          ∃ whole, x.isWhole (b.knife t f) f = .ok whole ∧
+            g = (if whole then [x] else x.halves (b.knife t f) f).map
+              (·.marked (b.bound.min (x.cutMark (b.knife t f) (tool.carried box)
+                (x.halves (b.knife t f) f))))
+        else g = [x]) (b.list.zip take) gs
+
+/-- The worker used by each cut returns exactly the groups described by its flags. -/
+def splitMaskRuns : Prop := positions Bodies.splitMask
+
+/-- After any successful sequence of tools, an unselected body is still there
+with the same name, solid, boundary and measures. Without an explicit list,
+the operation selects just the bodies that have no separate display shape. -/
+def outsideSelection : Prop :=
+  ∀ (b c : Bodies) (tools : List (String × Cutter)) (only : List String) (f : String),
+    b.names.Nodup → b.splitEach tools only f = .ok c → ∀ x ∈ b.list,
+      (if only.isEmpty then x.shown.isSome else !only.contains x.name) = true → x ∈ c.list
 
 /-- One solid, split as often as one likes, by one tool or several in a step, with no other operation between. The bodies divide the solid among
 them: together they are the solid, no two have an interior point in common, and their volumes add up to its volume. Some

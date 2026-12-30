@@ -311,6 +311,15 @@ def rounded : Res Solid := feature do (← drilled).filletedOn [.edge "base.top"
 * `(← part).splitEach [("up", ← lid), ("right", ← side)]` splits by several tools in one feature. A body is named after the tools it
   lies in, `f.up.right`, or `f.core` where it lies in none. `(← part).keep l` takes the bodies that `l` names, `without l` the
   others (`LeanKernel/Parting.lean`). The name of a tool has no full stop.
+  When a tool splits a selected body, both halves stay selected for the remaining tools, whatever their names.
+* For a part with distinct body names, successful splits, copies and mirrors keep the names distinct.
+  Look at `part.names` for the names in order.
+  If a new half and a body that keeps its name both ask for `stock.cut.inside`, the new half gets
+  `stock.cut.inside_`. If this too is taken, it gets `stock.cut.inside__`, and so on. Among new bodies
+  the first in order has priority. Each suffix avoids all the original names, all names proposed for
+  the result and every name already assigned. Distinct proposals pass unchanged. Explicit names
+  given to `beside` or `withBody` must be free. A change supplied to `Bodies.met` that gives two
+  bodies the same name is refused, with the names of the bodies it would affect.
 * `(← part).drilledOn (.face "base.top") [(1, 1), (3, 1)] (.through 1)` drills holes into a flat face at places of its plane. A hole
   is `.through d` or `.blind d depth`, and its mouth `.counterbore d depth` or `.countersink d` (`LeanKernel/Holes.lean`).
   Holes that leave nothing of the part are refused. `(← drilled).repeatedAround ["drilled"] .z 4` takes away again, round an axis, what the

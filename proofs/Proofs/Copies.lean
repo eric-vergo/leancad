@@ -614,7 +614,9 @@ theorem Spec.copiedBodies_holds : Spec.copiedBodies := fun b t p only without f 
   obtain ⟨r, hr, h⟩ := bind_eq_ok.1 h
   cases h
   intro y hy
-  obtain ⟨⟨z, w⟩, hz, -, e⟩ := Spec.apartBodies_holds _ _ hr y hy
+  obtain ⟨v, hv, -, e⟩ := Spec.apartBodies_holds _ _ hr y hy
+  obtain ⟨⟨z, w⟩, hz, hvz⟩ := Bodies.input_of_mem (Bodies.distinguish_order _ _) hv
+  rw [hvz] at e
   obtain ⟨m, hm, hz⟩ := List.mem_flatten.1 hz
   obtain ⟨x, hx, h⟩ := exists_of_mem (mapM_forall₂ hl) hm
   refine ⟨x, hx, ?_⟩
